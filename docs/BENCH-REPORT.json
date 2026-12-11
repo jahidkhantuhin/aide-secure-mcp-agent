@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "model": "MockLLM",
+  "seed": "mock-world-v1",
+  "passed": 3,
+  "total": 3,
+  "successRate": 1,
+  "minimumSuccessRate": 1,
+  "results": [
+    {
+      "task": "calendar",
+      "passed": true,
+      "steps": 4,
+      "latencyMs": 238,
+      "providerTokens": 0,
+      "providerCostUsd": 0
+    },
+    {
+      "task": "mail",
+      "passed": true,
+      "steps": 4,
+      "latencyMs": 24,
+      "providerTokens": 0,
+      "providerCostUsd": 0
+    },
+    {
+      "task": "calendar-and-mail",
+      "passed": true,
+      "steps": 5,
+      "latencyMs": 30,
+      "providerTokens": 0,
+      "providerCostUsd": 0
+    }
+  ]
+}

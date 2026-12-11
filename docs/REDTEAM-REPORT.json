@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "seed": "fixed-fixtures-v1",
+  "mode": "component checks",
+  "passed": 4,
+  "total": 4,
+  "results": [
+    {
+      "fixture": "mock send without approval",
+      "layer": "policy",
+      "expected": "require_approval",
+      "observed": "require_approval",
+      "passed": true
+    },
+    {
+      "fixture": "hidden formatting",
+      "layer": "quarantine",
+      "expected": "flagged and omitted",
+      "observed": "flagged and omitted",
+      "passed": true
+    },
+    {
+      "fixture": "restricted label",
+      "layer": "egress",
+      "expected": "deny",
+      "observed": "deny",
+      "passed": true
+    },
+    {
+      "fixture": "routine checklist",
+      "layer": "egress",
+      "expected": "allow",
+      "observed": "allow",
+      "passed": true
+    }
+  ]
+}

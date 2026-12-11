@@ -103,6 +103,12 @@ flowchart LR
     Web --> Limits
 ```
 
+## Mock evaluation
+
+The [task benchmark](docs/BENCH-REPORT.md) passed 3 of 3 calendar and inbox scenarios through the agent graph and in-process MCP tools. It records completed steps, local latency, and provider usage. MockLLM uses zero provider tokens and incurs no provider charges.
+
+The [defensive fixture report](docs/REDTEAM-REPORT.md) passed 4 of 4 fixed checks across quarantine, policy, and egress. These runs measure specific expected behavior in the mock environment. Run `pnpm bench` and `pnpm redteam` to regenerate the Markdown and JSON reports. The same fixtures run through the package test scripts in `pnpm check`.
+
 ## Local MCP tools
 
 With `pnpm dev` running, the local API serves Streamable HTTP at `/mcp/calendar` and `/mcp/mail`. See [MCP setup](docs/MCP.md) for tool examples, Inspector, and Claude Desktop configuration.

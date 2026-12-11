@@ -12,6 +12,8 @@
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r run test",
+    "bench": "pnpm --filter @aide/api exec tsx ../../scripts/run-evaluation.mts bench",
+    "redteam": "pnpm --filter @aide/api exec tsx ../../scripts/run-evaluation.mts redteam",
     "check": "pnpm lint && pnpm typecheck && docker compose up -d --wait --wait-timeout 90 mongo mongo-init redis && node scripts/test-with-mongo.mjs && pnpm -r run build",
     "format": "prettier --write .",
     "prepare": "husky",
