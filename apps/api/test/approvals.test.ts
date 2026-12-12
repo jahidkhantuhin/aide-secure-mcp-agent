@@ -44,7 +44,7 @@ describe.skipIf(!uri)('approval API', () => {
       60_000,
       origin,
       async (req) => req.get('x-test-owner'),
-      undefined,
+      async () => ({ connection: 'a'.repeat(64) }),
       undefined,
       createApprovalNotifications(
         db,
@@ -73,6 +73,42 @@ describe.skipIf(!uri)('approval API', () => {
       .post('/approvals' + path)
       .set('x-test-owner', owner)
       .set('origin', origin);
+
+  it('lists and resolves older Gmail approvals stored with a null ETag', async () => {
+    const owner = 'gmail-owner';
+    const {
+      body: { id },
+    } = await post('', owner)
+      .send({ ...action, provider: 'google' })
+      .expect(201);
+    const approvals = db.collection<{
+      _id: string;
+      preview: { google: { etag?: string | null } };
+    }>('approvals');
+    expect(
+      (await approvals.findOne({ _id: id }))?.preview.google,
+    ).not.toHaveProperty('etag');
+    await approvals.updateOne(
+      { _id: id },
+      { $set: { 'preview.google.etag': null } },
+    );
+    const list = await get(owner).expect(200);
+    expect(list.body[0]).toMatchObject({
+      _id: id,
+      status: 'pending',
+      action: { provider: 'google' },
+    });
+    expect(list.body[0].preview.google).not.toHaveProperty('etag');
+    await post('/' + id + '/resolve', owner)
+      .send({ version: 0, decision: 'approved' })
+      .expect(204);
+    const approved = await get(owner).expect(200);
+    expect(approved.body[0]).toMatchObject({
+      _id: id,
+      status: 'approved',
+      version: 1,
+    });
+  });
 
   it('previews edits, resolves once, records the approver, and supports undo', async () => {
     await app.get('/approvals').expect(401);

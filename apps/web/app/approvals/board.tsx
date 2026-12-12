@@ -92,10 +92,13 @@ export function ApprovalBoard({
   >('send');
   const [editing, setEditing] = useState<string>();
   const [error, setError] = useState('');
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const signal = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let retryMs = 1000;
     async function load() {
       try {
         const response = await fetch('/api/approvals', {
@@ -107,13 +110,18 @@ export function ApprovalBoard({
         if (!signal.signal.aborted) {
           setRows(result);
           setNow(Date.now());
+          setRefreshFailed(false);
         }
+        retryMs = 1000;
       } catch {
-        if (!signal.signal.aborted) setError('Unable to refresh approvals.');
+        if (!signal.signal.aborted) setRefreshFailed(true);
+        retryMs = Math.min(retryMs * 2, 15000);
+      } finally {
+        if (!signal.signal.aborted)
+          timer = setTimeout(() => void load(), retryMs);
       }
     }
     void load();
-    const timer = setInterval(() => void load(), 1000);
     return () => {
       signal.abort();
       clearInterval(timer);
@@ -180,6 +188,11 @@ export function ApprovalBoard({
 
   return (
     <div className="mt-7 space-y-8">
+      {refreshFailed && (
+        <p role="status" className="text-amber-200">
+          Unable to refresh approvals. Retrying…
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-red-300">
           {error}

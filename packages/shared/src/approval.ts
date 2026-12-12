@@ -52,7 +52,11 @@ export const approvalPreviewSchema = z.strictObject({
   google: z
     .strictObject({
       connection: z.string().length(64),
-      etag: z.string().optional(),
+      etag: z
+        .string()
+        .nullable()
+        .transform((etag) => etag ?? undefined)
+        .optional(),
     })
     .optional(),
 });
