@@ -1,5 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -43,7 +50,15 @@ try {
     try {
       mkdirSync(source);
       run('git', ['archive', '--format=tar', '-o', archive, commit]);
-      run('tar', ['-xf', archive, '-C', source]);
+      const archiveInput = openSync(archive, 'r');
+      try {
+        run('tar', ['-xf', '-'], {
+          cwd: source,
+          stdio: [archiveInput, 'inherit', 'inherit'],
+        });
+      } finally {
+        closeSync(archiveInput);
+      }
       const project =
         basename(root)
           .toLowerCase()
