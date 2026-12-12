@@ -94,6 +94,15 @@ describe.skipIf(!uri)('approval API', () => {
         },
       })
       .expect(204);
+    await post('/' + id + '/resolve')
+      .send({ version: { value: 1 }, decision: 'approved' })
+      .expect(400);
+    await post('/' + id + '/resolve')
+      .send({ version: 1, decision: { value: 'approved' } })
+      .expect(400);
+    await post('/' + id + '/resolve')
+      .send({ version: 0, decision: 'approved' })
+      .expect(409);
     const decisions = await Promise.all([
       post('/' + id + '/resolve').send({ version: 1, decision: 'approved' }),
       post('/' + id + '/resolve').send({ version: 1, decision: 'approved' }),

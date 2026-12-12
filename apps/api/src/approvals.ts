@@ -321,9 +321,9 @@ export function createApprovalsRouter(
     const ownerId: string = res.locals.ownerId;
     const { version, action } = parsed.data;
     const filter = {
-      _id: req.params.id,
+      _id: { $eq: req.params.id },
       ownerId,
-      version,
+      version: { $eq: version },
       status: 'pending' as const,
     };
     const row = await approvals.findOne(filter);
@@ -354,6 +354,11 @@ export function createApprovalsRouter(
     legacyHeaders: false,
   });
   router.post('/:id/resolve', resolveLimiter, async (req, res) => {
+    const id = req.params.id;
+    if (typeof id !== 'string') {
+      res.sendStatus(400);
+      return;
+    }
     const ownerId: string = res.locals.ownerId;
     const mobile = Object.hasOwn(req.body ?? {}, 'token');
     const token = approvalLinkToken.safeParse(req.body?.token);
@@ -361,7 +366,7 @@ export function createApprovalsRouter(
       mobile && token.success
         ? notifications?.verify(token.data, ownerId)
         : null;
-    if (mobile && link?.id !== req.params.id) {
+    if (mobile && link?.id !== id) {
       res.sendStatus(403);
       return;
     }
@@ -372,11 +377,13 @@ export function createApprovalsRouter(
       res.sendStatus(400);
       return;
     }
-    const { version, decision } = parsed.data;
+    const { version } = parsed.data;
+    const decision =
+      parsed.data.decision === 'approved' ? 'approved' : 'rejected';
     const filter = {
-      _id: req.params.id,
+      _id: { $eq: id },
       ownerId,
-      version,
+      version: { $eq: version },
       status: 'pending' as const,
     };
     const saved = await approvals.findOne(filter);
