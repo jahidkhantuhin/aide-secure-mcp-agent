@@ -7,21 +7,56 @@ import {
   toNodeHandler,
 } from '@modelcontextprotocol/node';
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import {
+  createMcpAuthorization,
+  type McpAuthorization,
+} from './mcp-authorization.js';
+import type { createGoogleMcpHandlers } from './google-mcp.js';
 
-export function createMcpRoutes() {
+export function createMcpRoutes(
+  settings?: McpAuthorization,
+  google?: {
+    subject: string;
+    handlers: ReturnType<typeof createGoogleMcpHandlers>;
+  },
+) {
   const router = Router();
   const provider = new MockProvider(seedWorld('local-mcp'));
   const handlers = {
     '/mcp/calendar': createCalendarHandler(provider),
     '/mcp/mail': createMailHandler(provider),
+    ...(settings && google?.handlers),
   };
   const validateHost = localhostHostValidation();
   const validateOrigin = localhostOriginValidation();
+  const authorization = settings && createMcpAuthorization(settings);
 
   for (const [path, handler] of Object.entries(handlers)) {
     const serve = toNodeHandler(handler, { maxRequestBodySize: 32 * 1024 });
-    router.all(path, (req, res) => {
+    const resource = authorization?.(
+      path,
+      path.startsWith('/mcp/google/') ? google?.subject : undefined,
+    );
+    if (resource) {
+      router.get(resource.metadataPath, (req, res) => {
+        if (!validateHost(req, res) || !validateOrigin(req, res)) return;
+        res.json(resource.metadata);
+      });
+    }
+    const requestLimit = rateLimit({
+      windowMs: 60_000,
+      limit: 120,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.all(path, requestLimit, async (req, res) => {
       if (!validateHost(req, res) || !validateOrigin(req, res)) return;
+      const denial = await resource?.authorize(req.get('Authorization'));
+      if (denial) {
+        res.set('WWW-Authenticate', denial.challenge).sendStatus(denial.status);
+        return;
+      }
       return serve(req, res);
     });
   }

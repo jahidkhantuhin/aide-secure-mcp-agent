@@ -11,7 +11,16 @@ export default async function ApprovalsPage() {
         Workspace
       </a>
       <h1 className="mt-5 text-3xl font-semibold">Approvals</h1>
-      <ApprovalBoard />
+      <ApprovalBoard
+        googleCalendar={
+          process.env.AIDE_GOOGLE_WRITES_ENABLED === 'true' &&
+          process.env.AIDE_GOOGLE_CALENDAR_ENABLED === 'true'
+        }
+        gmail={
+          process.env.AIDE_GOOGLE_WRITES_ENABLED === 'true' &&
+          process.env.AIDE_GOOGLE_GMAIL_ENABLED === 'true'
+        }
+      />
     </main>
   );
 }

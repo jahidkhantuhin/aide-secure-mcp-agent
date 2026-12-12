@@ -16,6 +16,8 @@ import { createApprovalsRouter } from './approvals.js';
 import { listGuardActivity } from './guard-activity.js';
 import type { createPublicSandboxLimits } from './public-sandbox.js';
 import { createSecurityLab } from './security-lab.js';
+import { createGoogleOwnerRoutes } from './google-owner-routes.js';
+import { createGoogleActions } from './google-actions.js';
 
 export function createSessionRoutes(
   mongo: MongoClient,
@@ -57,6 +59,8 @@ export function createSessionRoutes(
       '/api/auth',
       '/api/sandbox',
       '/api/security-lab',
+      '/api/google/calendar',
+      '/api/google/gmail',
       '/tasks',
       '/trust',
       '/approvals',
@@ -78,6 +82,35 @@ export function createSessionRoutes(
       headers: fromNodeHeaders(req.headers),
       query: { disableRefresh: true },
     });
+  const {
+    AIDE_GOOGLE_OAUTH_CLIENT_ID: clientId,
+    AIDE_GOOGLE_OAUTH_CLIENT_SECRET: clientSecret,
+    AIDE_GOOGLE_TOKEN_KEY: tokenKey,
+  } = config;
+  if (!config.SANDBOX_PUBLIC && clientId && clientSecret && tokenKey) {
+    const services = {
+      calendar: config.AIDE_GOOGLE_CALENDAR_ENABLED,
+      gmail: config.AIDE_GOOGLE_GMAIL_ENABLED,
+    };
+    for (const service of ['calendar', 'gmail'] as const) {
+      if (services[service] !== 'true') continue;
+      router.use(
+        '/api/google/' + service,
+        createGoogleOwnerRoutes(
+          db,
+          origin,
+          {
+            clientId,
+            clientSecret,
+            key: Buffer.from(tokenKey, 'hex'),
+            writesEnabled: config.AIDE_GOOGLE_WRITES_ENABLED === 'true',
+          },
+          async (req) => (await getOwner(req))?.user.id,
+          service,
+        ),
+      );
+    }
+  }
   if (auth) {
     const handler = toNodeHandler(auth);
     router.get('/api/auth/me', async (req, res) => {
@@ -147,6 +180,7 @@ export function createSessionRoutes(
         config.AIDE_UNDO_SECONDS * 1000,
         origin,
         async (req) => (await getOwner(req))?.user.id,
+        createGoogleActions(db, config).preview,
       ),
     );
   if (checkpointer)

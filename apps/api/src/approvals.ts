@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { PolicyRepository } from './policy-repository.js';
 import { checkEgress } from '@aide/guard/egress';
 import { recordGuard } from './guard-activity.js';
+import type { createGoogleActions } from './google-actions.js';
 
 export function createApprovalsRouter(
   mongo: MongoClient,
@@ -29,6 +30,7 @@ export function createApprovalsRouter(
   undoMs: number,
   origin: string,
   owner: (req: Request) => Promise<string | undefined>,
+  googlePreview?: ReturnType<typeof createGoogleActions>['preview'],
 ) {
   const router = Router();
   const db = mongo.db();
@@ -67,25 +69,43 @@ export function createApprovalsRouter(
       external: !email.toLowerCase().endsWith('@example.test'),
     }));
     const high = recipients.some(({ external }) => external);
+    const live = action.provider === 'google';
+    let google:
+      Awaited<ReturnType<NonNullable<typeof googlePreview>>> | undefined;
+    if (live && decision.outcome !== 'deny') {
+      if (!googlePreview) return null;
+      try {
+        google = await googlePreview(ownerId, action);
+      } catch {
+        return null;
+      }
+    }
     const stored =
-      action.tool === 'apply_change'
+      action.tool === 'apply_change' && !live
         ? await db
             .collection('mockCalendar')
             .findOne({ ownerId, eventId: action.eventId })
         : null;
-    const before =
-      action.tool === 'apply_change'
+    const before = live
+      ? google?.event
+      : action.tool === 'apply_change'
         ? stored
           ? calendarEventSchema.parse(stored.event)
           : seedWorld(ownerId).calendar.find(({ id }) => id === action.eventId)
         : null;
-    if (action.tool === 'apply_change' && !before) return null;
+    if (
+      action.tool === 'apply_change' &&
+      !before &&
+      decision.outcome !== 'deny'
+    )
+      return null;
     return {
       decision,
       recipients,
       risk: high ? ('high' as const) : ('moderate' as const),
-      reversibility:
-        action.tool === 'send'
+      reversibility: live
+        ? 'Undo before Aide sends the approved action to Google.'
+        : action.tool === 'send'
           ? 'Undo before the send reaches the mock outbox.'
           : 'Undo before the move. The original event is retained.',
       riskReason: high
@@ -93,6 +113,9 @@ export function createApprovalsRouter(
         : action.tool === 'send'
           ? 'The recipient could receive incorrect information.'
           : 'Moving the meeting could create a scheduling conflict.',
+      ...(google && {
+        google: { connection: google.connection, etag: google.etag },
+      }),
       ...(before && action.tool === 'apply_change'
         ? {
             calendar: {
@@ -221,7 +244,11 @@ export function createApprovalsRouter(
       status: 'pending' as const,
     };
     const row = await approvals.findOne(filter);
-    if (!row || row.action.tool !== action.tool) {
+    if (
+      !row ||
+      row.action.tool !== action.tool ||
+      row.action.provider !== action.provider
+    ) {
       res.sendStatus(409);
       return;
     }
@@ -271,7 +298,10 @@ export function createApprovalsRouter(
     }
     if (
       decision === 'approved' &&
-      saved.preview.calendar?.before.revision !== card.calendar?.before.revision
+      (saved.preview.calendar?.before.revision !==
+        card.calendar?.before.revision ||
+        saved.preview.google?.etag !== card.google?.etag ||
+        saved.preview.google?.connection !== card.google?.connection)
     ) {
       res
         .status(409)

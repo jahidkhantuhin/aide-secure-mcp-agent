@@ -45,3 +45,11 @@ After `pnpm install`, open **Settings → Developer → Edit Config** in Claude 
 ```
 
 Restart Claude Desktop and look for **aide-calendar** and **aide-mail** in the local connectors. Each stdio child gets its own mock world. The SDK contract tests exercise both stdio entry points. [Official Claude Desktop configuration guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+
+## Protected HTTP resources
+
+Set `AIDE_MCP_ISSUER`, `AIDE_MCP_JWKS_URL`, and `AIDE_MCP_ORIGIN` together to require OAuth bearer tokens on the HTTP mock resources. Configure the authorization server to issue RS256 JWT access tokens with the exact HTTPS resource URL as the audience and `mcp:calendar` or `mcp:mail` as the scope. For example, the calendar audience is `https://mcp.example.test/mcp/calendar`. The API remains bound to loopback. A deployment proxy must forward to it using its localhost host validation requirements.
+
+The protected resource publishes metadata at `/.well-known/oauth-protected-resource/mcp/calendar` and `/.well-known/oauth-protected-resource/mcp/mail`. Clients discover the issuer there. The API validates the token signature, issuer, audience, expiration, and scope. Use an MCP client that validates the authorization-response issuer and binds registration credentials to the issuing authorization server. Google Workspace tokens belong to the provider integration and are separate from MCP bearer tokens. [MCP SDK authorization guidance](https://ts.sdk.modelcontextprotocol.io/v2/migration/support-2026-07-28#auth-on-2026-07-28)
+
+Set `AIDE_MCP_GOOGLE_SUBJECT` to the owner's exact subject at that issuer to expose `/mcp/google/calendar` and `/mcp/google/mail`. Issue access tokens for their exact resource URL and matching calendar or mail scope. Connect the corresponding Google account through the owner workspace first. The Google tools expose timed Calendar events with structured title facts, Gmail search references, and guarded Gmail metadata. Use the Approvals page for Google writes.

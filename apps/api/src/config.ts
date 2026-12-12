@@ -17,6 +17,19 @@ export const configSchema = z
     AIDE_LLM_PROVIDER: z.enum(['mock', 'gemini', 'ollama']).optional(),
     AIDE_MODEL: z.string().min(1).optional(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
+    AIDE_GOOGLE_CALENDAR_ENABLED: z.enum(['true', 'false']).default('false'),
+    AIDE_GOOGLE_GMAIL_ENABLED: z.enum(['true', 'false']).default('false'),
+    AIDE_GOOGLE_WRITES_ENABLED: z.enum(['true', 'false']).default('false'),
+    AIDE_GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+    AIDE_GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+    AIDE_GOOGLE_TOKEN_KEY: z
+      .string()
+      .regex(/^[0-9a-fA-F]{64}$/)
+      .optional(),
+    AIDE_MCP_ISSUER: z.url({ protocol: /^https$/ }).optional(),
+    AIDE_MCP_JWKS_URL: z.url({ protocol: /^https$/ }).optional(),
+    AIDE_MCP_ORIGIN: z.url({ protocol: /^https$/ }).optional(),
+    AIDE_MCP_GOOGLE_SUBJECT: z.string().min(1).max(255).optional(),
     OLLAMA_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .default('http://127.0.0.1:11434/v1'),
@@ -64,5 +77,38 @@ export const configSchema = z
       path: ['SANDBOX_PUBLIC'],
       message:
         'Public sandbox requires the mock provider and no model credentials',
+    },
+  )
+  .refine(
+    (config) =>
+      (config.AIDE_GOOGLE_CALENDAR_ENABLED !== 'true' &&
+        config.AIDE_GOOGLE_GMAIL_ENABLED !== 'true') ||
+      (!config.SANDBOX_PUBLIC &&
+        config.AIDE_SESSION_SECRET &&
+        config.AIDE_GOOGLE_OAUTH_CLIENT_ID &&
+        config.AIDE_GOOGLE_OAUTH_CLIENT_SECRET &&
+        config.AIDE_GOOGLE_TOKEN_KEY),
+    {
+      path: ['AIDE_GOOGLE_CALENDAR_ENABLED'],
+      message:
+        'Google integrations require owner auth, OAuth credentials and a token key, and cannot run in public mode.',
+    },
+  )
+  .refine(
+    (config) =>
+      !(
+        config.AIDE_MCP_ISSUER ||
+        config.AIDE_MCP_JWKS_URL ||
+        config.AIDE_MCP_ORIGIN
+      ) ||
+      Boolean(
+        config.AIDE_MCP_ISSUER &&
+        config.AIDE_MCP_JWKS_URL &&
+        config.AIDE_MCP_ORIGIN,
+      ),
+    {
+      path: ['AIDE_MCP_ISSUER'],
+      message:
+        'Configure the MCP issuer, JWKS URL, and public origin together.',
     },
   );

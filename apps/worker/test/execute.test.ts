@@ -3,7 +3,7 @@ import { MongoClient } from 'mongodb';
 import { Queue, QueueEvents, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { approvalQueueName, type Approval } from '@aide/shared/approval';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApprovalProcessor } from '../src/execute.js';
 
 const uri = process.env.TEST_MONGODB_URI;
@@ -52,6 +52,7 @@ describe.skipIf(!uri || !redisUrl)('approval job', () => {
     status: Approval['status'],
     undoUntil: Date,
     body = 'Mock payload',
+    provider?: 'google',
   ) {
     const id = randomUUID();
     await approval.insertOne({
@@ -64,6 +65,7 @@ describe.skipIf(!uri || !redisUrl)('approval job', () => {
       undoUntil,
       action: {
         tool: 'send',
+        ...(provider && { provider }),
         content: {
           to: 'ari@example.test',
           subject: 'Review',
@@ -76,10 +78,63 @@ describe.skipIf(!uri || !redisUrl)('approval job', () => {
         risk: 'moderate',
         reversibility: 'Undo',
         riskReason: 'Recipient may receive incorrect details',
+        ...(provider && { google: { connection: 'a'.repeat(64) } }),
       },
     });
     return id;
   }
+
+  it('dispatches a real approval once and leaves undone and uncertain actions unsent', async () => {
+    const executor = vi
+      .fn<(item: Approval) => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('connection lost'));
+    const process = createApprovalProcessor(
+      mongo,
+      async (_id, resolution) => resolution,
+      undefined,
+      executor,
+    );
+    const deadline = new Date(0);
+    const approved = await insert(
+      'approved',
+      deadline,
+      'Approved sample',
+      'google',
+    );
+    await process(approved);
+    await process(approved);
+    const undone = await insert('undone', deadline, 'Undone sample', 'google');
+    await process(undone);
+    const pending = await insert(
+      'pending',
+      deadline,
+      'Pending sample',
+      'google',
+    );
+    await process(pending);
+    const uncertain = await insert(
+      'approved',
+      deadline,
+      'Uncertain sample',
+      'google',
+    );
+    await process(uncertain);
+    await process(uncertain);
+    expect(executor.mock.calls.map(([item]) => item._id)).toEqual([
+      approved,
+      uncertain,
+    ]);
+    expect((await approval.findOne({ _id: approved }))?.status).toBe(
+      'executed',
+    );
+    expect((await approval.findOne({ _id: uncertain }))?.status).toBe('failed');
+    expect(
+      await db
+        .collection<{ _id: string }>('mockOutbox')
+        .countDocuments({ _id: { $in: [approved, uncertain] } }),
+    ).toBe(0);
+  });
 
   it('waits for the delayed job, commits once on replay, and skips undone work', async () => {
     const undoUntil = new Date();
