@@ -12,6 +12,10 @@ export default async function ApprovalsPage() {
       </a>
       <h1 className="mt-5 text-3xl font-semibold">Approvals</h1>
       <ApprovalBoard
+        mastodon={
+          process.env.AIDE_MASTODON_TEST_ENABLED === 'true' &&
+          process.env.SANDBOX_PUBLIC !== 'true'
+        }
         googleCalendar={
           process.env.AIDE_GOOGLE_WRITES_ENABLED === 'true' &&
           process.env.AIDE_GOOGLE_CALENDAR_ENABLED === 'true'

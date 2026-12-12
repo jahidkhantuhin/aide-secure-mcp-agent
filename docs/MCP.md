@@ -64,3 +64,17 @@ The preview is read-only. Review and resolve the full request in Aide's Approval
 ## Package the servers locally
 
 Run `pnpm --filter @aide/mcp-calendar pack`, `pnpm --filter @aide/mcp-mail pack`, or `pnpm --filter @aide/mcp-approvals pack` to create a local tarball. Calendar and mail include executable stdio entry points and ship mock data. Approvals exports a hosted handler that requires an owner-scoped lookup. The package manifests include the MCP registry names and compiled entry points.
+
+## Research, utilities, and social previews
+
+The private API exposes `/mcp/research`, `/mcp/utils`, and `/mcp/social`. When bearer protection is configured, use the corresponding `mcp:research`, `mcp:utils`, or `mcp:social` scope and resource audience. Research returns source URLs and guarded facts. Set `AIDE_SEARCH_PROVIDER=brave` and `AIDE_BRAVE_SEARCH_API_KEY` to use Brave search. Set `AIDE_LIVE_WEB_FETCH=true` to allow HTTPS page reads with address validation and pinned connections. The default search and page fixture work offline. [Brave Search API](https://api-dashboard.search.brave.com/documentation/services/web-search)
+
+In the owner workspace, search for **design review** and inspect **Sources**. In **Approvals**, choose **Publish to the mock social account** to preview a draft and request publication. The worker publishes only after approval and the undo window. See [Adding an MCP tool](ADDING-A-TOOL.md).
+
+### Dedicated Mastodon test account
+
+1. Create a dedicated test account on a Mastodon instance you trust. Grant its user token the `profile` and `write:statuses` scopes. Use the account ID returned by `GET /api/v1/accounts/verify_credentials`. [Mastodon scopes](https://docs.joinmastodon.org/api/oauth-scopes/#profile) · [Verify credentials](https://docs.joinmastodon.org/methods/accounts/#verify_credentials)
+2. In the ignored root `.env`, set `AIDE_MASTODON_TEST_ENABLED=true`, `AIDE_MASTODON_TEST_ORIGIN` to the instance's HTTPS origin, `AIDE_MASTODON_TEST_ACCOUNT_ID` to the ID, and `AIDE_MASTODON_TEST_TOKEN` to the token. Keep `SANDBOX_PUBLIC=false`. Restart the API, worker, and web app.
+3. In **Approvals**, select **Post to the Mastodon test account**. Confirm the previewed handle and instance. Approve and wait for the undo window to end, then verify the post from the test account. Posts are followers-only and the test flow rejects mentions. [Mastodon status API](https://docs.joinmastodon.org/methods/statuses/#create)
+
+The worker checks that the approved account still matches the token and submits the approval ID as an idempotency key. If Mastodon cannot confirm the result, check the account before requesting another post.

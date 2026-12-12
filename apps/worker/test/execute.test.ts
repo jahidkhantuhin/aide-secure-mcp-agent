@@ -180,4 +180,69 @@ describe.skipIf(!uri || !redisUrl)('approval job', () => {
         .findOne({ layer: 'egress', outcome: 'blocked' }),
     ).toBeTruthy();
   });
+
+  it('publishes an approved social post once and leaves undone social posts unpublished', async () => {
+    const action = {
+      tool: 'publish_social' as const,
+      content: { text: 'Demo update.' },
+    };
+    const accepted = await insert('approved', new Date(0));
+    const undone = await insert('undone', new Date(0));
+    await approval.updateMany(
+      { _id: { $in: [accepted, undone] } },
+      { $set: { action } },
+    );
+    await run(accepted);
+    await run(accepted);
+    await run(undone);
+    expect(
+      await db.collection('mockSocialPosts').find({}).toArray(),
+    ).toMatchObject([
+      { _id: accepted, ownerId: 'owner', text: action.content.text },
+    ]);
+  });
+
+  it('dispatches a live social approval once after the deadline without writing a mock post', async () => {
+    const execute = vi
+      .fn<(item: Approval) => Promise<void>>()
+      .mockResolvedValue(undefined);
+    const deadline = new Date(Date.now() + 60_000);
+    const id = await insert('approved', deadline);
+    const undone = await insert('undone', deadline);
+    const action = {
+      tool: 'publish_social' as const,
+      provider: 'mastodon' as const,
+      content: { text: 'Fixture post' },
+    };
+    await approval.updateMany(
+      { _id: { $in: [id, undone] } },
+      { $set: { action } },
+    );
+    const before = createApprovalProcessor(
+      mongo,
+      async (_run, decision) => decision,
+      () => new Date(deadline.getTime() - 1),
+      undefined,
+      execute,
+    );
+    await expect(before(id)).rejects.toThrow('Undo window');
+    const after = createApprovalProcessor(
+      mongo,
+      async (_run, decision) => decision,
+      () => deadline,
+      undefined,
+      execute,
+    );
+    await after(undone);
+    await after(id);
+    await after(id);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(execute.mock.calls[0][0]._id).toBe(id);
+    expect((await approval.findOne({ _id: id }))?.status).toBe('executed');
+    expect(
+      await db
+        .collection<{ _id: string }>('mockSocialPosts')
+        .countDocuments({ _id: id }),
+    ).toBe(0);
+  });
 });

@@ -7,6 +7,7 @@ import { createSessionRoutes } from './session-routes.js';
 import { createApp } from './app.js';
 import { configSchema } from './config.js';
 import { createMcpRoutes } from './mcp-routes.js';
+import { createBraveSearch } from '@aide/mcp-research';
 import { createApprovalHandler } from '@aide/mcp-approvals';
 import { approvalSchema, type Approval } from '@aide/shared/approval';
 import { createGoogleMcpHandlers } from './google-mcp.js';
@@ -14,6 +15,13 @@ import { createGoogleActions } from './google-actions.js';
 import { createPublicSandboxLimits } from './public-sandbox.js';
 
 const config = configSchema.parse(process.env);
+const research = {
+  provider:
+    config.AIDE_SEARCH_PROVIDER === 'brave' && config.AIDE_BRAVE_SEARCH_API_KEY
+      ? createBraveSearch(config.AIDE_BRAVE_SEARCH_API_KEY)
+      : undefined,
+  allowLiveFetch: config.AIDE_LIVE_WEB_FETCH === 'true',
+};
 const mongo = new MongoClient(config.MONGODB_URI, {
   serverSelectionTimeoutMS: 2_000,
   socketTimeoutMS: 2_500,
@@ -76,6 +84,7 @@ const mcp = config.SANDBOX_PUBLIC
             }),
           }
         : undefined,
+      research,
     );
 const publicLimits = config.SANDBOX_PUBLIC
   ? createPublicSandboxLimits(
@@ -100,6 +109,7 @@ const server = createApp(
     config.AIDE_SESSION_SECRET ?? randomBytes(32).toString('base64url'),
     checkpointer,
     publicLimits,
+    research,
   ),
   ...(mcp ? [mcp.router] : []),
 ).listen(config.API_PORT, '127.0.0.1', () => {

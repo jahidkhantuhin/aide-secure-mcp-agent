@@ -1,5 +1,8 @@
 import { createCalendarHandler } from '@aide/mcp-calendar';
 import { createMailHandler } from '@aide/mcp-mail';
+import { createResearchHandler } from '@aide/mcp-research';
+import { createSocialHandler } from '@aide/mcp-social';
+import { createUtilitiesHandler } from '@aide/mcp-utils';
 import { MockProvider, seedWorld } from '@aide/mock-world';
 import {
   localhostHostValidation,
@@ -25,12 +28,16 @@ export function createMcpRoutes(
     subject: string;
     handler: ReturnType<typeof createApprovalHandler>;
   },
+  research?: Parameters<typeof createResearchHandler>[0],
 ) {
   const router = Router();
   const provider = new MockProvider(seedWorld('local-mcp'));
   const handlers = {
     '/mcp/calendar': createCalendarHandler(provider),
     '/mcp/mail': createMailHandler(provider),
+    '/mcp/research': createResearchHandler(research),
+    '/mcp/utils': createUtilitiesHandler(),
+    '/mcp/social': createSocialHandler(),
     ...(settings && google?.handlers),
     ...(settings && approvals && { '/mcp/approvals': approvals.handler }),
   };

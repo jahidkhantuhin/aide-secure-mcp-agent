@@ -5,7 +5,8 @@
   "author": "Jahid Khan Tuhin",
   "type": "module",
   "exports": {
-    "./google-actions": "./src/google-actions.ts"
+    "./google-actions": "./src/google-actions.ts",
+    "./social-actions": "./src/social-actions.ts"
   },
   "scripts": {
     "dev": "node --watch --watch-preserve-output --env-file-if-exists=../../.env --import tsx src/server.ts",
@@ -22,6 +23,9 @@
     "@aide/mcp-approvals": "workspace:*",
     "@aide/mcp-calendar": "workspace:*",
     "@aide/mcp-mail": "workspace:*",
+    "@aide/mcp-research": "workspace:*",
+    "@aide/mcp-social": "workspace:*",
+    "@aide/mcp-utils": "workspace:*",
     "@aide/mock-world": "workspace:*",
     "@aide/shared": "workspace:*",
     "@better-auth/mongo-adapter": "^1.7.27",

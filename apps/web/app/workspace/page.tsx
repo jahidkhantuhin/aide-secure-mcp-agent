@@ -3,6 +3,7 @@ import { ownerViewSchema } from '@aide/shared/domain';
 import { sessionRequest } from '@/lib/session-api';
 import { SignOut } from './sign-out';
 import { Assistant } from '../assistant';
+import { ResearchPanel } from './research-panel';
 import { ConnectGoogle } from './connect-google';
 
 export default async function WorkspacePage({
@@ -84,6 +85,7 @@ export default async function WorkspacePage({
         )}
       </div>
       <Assistant scope="owner" />
+      <ResearchPanel />
       <a href="/approvals" className="mt-5 inline-block text-emerald-300">
         Request approval for a mock action
       </a>

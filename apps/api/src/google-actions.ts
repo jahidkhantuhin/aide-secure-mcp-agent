@@ -94,6 +94,8 @@ export function createGoogleActions(
       return createGoogleGmailClient(grant.access, request);
     },
     async preview(ownerId: string, action: Action) {
+      if (action.tool === 'publish_social')
+        throw new Error('Social publication is mock-only.');
       const grant = await connection(
         ownerId,
         action.tool === 'apply_change',

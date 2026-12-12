@@ -79,7 +79,7 @@ export function createApprovalHandler(
           const { action, preview } = item;
           const lines = [
             `Status: ${item.status}`,
-            `Action: ${action.tool === 'send' ? 'Send mail' : 'Move calendar event'}`,
+            `Action: ${action.tool === 'send' ? 'Send mail' : action.tool === 'publish_social' ? 'Publish mock social post' : 'Move calendar event'}`,
             `Provider: ${action.provider === 'google' ? 'Google' : 'mock'}`,
             `Risk: ${preview.risk}`,
           ];

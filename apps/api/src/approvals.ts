@@ -19,9 +19,10 @@ import { Router, type Request } from 'express';
 import type { MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { PolicyRepository } from './policy-repository.js';
-import { checkEgress } from '@aide/guard/egress';
+import { checkEgress, checkSocialEgress } from '@aide/guard/egress';
 import { recordGuard } from './guard-activity.js';
 import type { createGoogleActions } from './google-actions.js';
+import type { createSocialActions } from './social-actions.js';
 
 export function createApprovalsRouter(
   mongo: MongoClient,
@@ -31,6 +32,7 @@ export function createApprovalsRouter(
   origin: string,
   owner: (req: Request) => Promise<string | undefined>,
   googlePreview?: ReturnType<typeof createGoogleActions>['preview'],
+  socialPreview?: ReturnType<typeof createSocialActions>['preview'],
 ) {
   const router = Router();
   const db = mongo.db();
@@ -47,7 +49,12 @@ export function createApprovalsRouter(
       new Date(),
       runId,
     );
-    const egress = action.tool === 'send' ? checkEgress(action.content) : null;
+    const egress =
+      action.tool === 'send'
+        ? checkEgress(action.content)
+        : action.tool === 'publish_social'
+          ? checkSocialEgress(action.content.text)
+          : null;
     if (egress && egress.outcome !== 'allow')
       await recordGuard(
         db,
@@ -70,6 +77,20 @@ export function createApprovalsRouter(
     }));
     const high = recipients.some(({ external }) => external);
     const live = action.provider === 'google';
+    let social:
+      Awaited<ReturnType<NonNullable<typeof socialPreview>>> | undefined;
+    if (
+      action.tool === 'publish_social' &&
+      action.provider === 'mastodon' &&
+      decision.outcome !== 'deny'
+    ) {
+      if (!socialPreview) return null;
+      try {
+        social = await socialPreview(action.content.text);
+      } catch {
+        return null;
+      }
+    }
     let google:
       Awaited<ReturnType<NonNullable<typeof googlePreview>>> | undefined;
     if (live && decision.outcome !== 'deny') {
@@ -102,20 +123,31 @@ export function createApprovalsRouter(
     return {
       decision,
       recipients,
-      risk: high ? ('high' as const) : ('moderate' as const),
-      reversibility: live
-        ? 'Undo before Aide sends the approved action to Google.'
-        : action.tool === 'send'
-          ? 'Undo before the send reaches the mock outbox.'
-          : 'Undo before the move. The original event is retained.',
-      riskReason: high
-        ? 'An external recipient could receive the contents.'
-        : action.tool === 'send'
-          ? 'The recipient could receive incorrect information.'
-          : 'Moving the meeting could create a scheduling conflict.',
+      risk: high || social ? ('high' as const) : ('moderate' as const),
+      reversibility:
+        action.tool === 'publish_social'
+          ? social
+            ? 'Undo before Aide posts to the Mastodon test account.'
+            : 'Undo before the post appears in the mock account.'
+          : live
+            ? 'Undo before Aide sends the approved action to Google.'
+            : action.tool === 'send'
+              ? 'Undo before the send reaches the mock outbox.'
+              : 'Undo before the move. The original event is retained.',
+      riskReason:
+        action.tool === 'publish_social'
+          ? social
+            ? 'This post will be visible to followers of the dedicated test account.'
+            : 'Review the wording before it appears on the mock account.'
+          : high
+            ? 'An external recipient could receive the contents.'
+            : action.tool === 'send'
+              ? 'The recipient could receive incorrect information.'
+              : 'Moving the meeting could create a scheduling conflict.',
       ...(google && {
         google: { connection: google.connection, etag: google.etag },
       }),
+      ...(social && { social }),
       ...(before && action.tool === 'apply_change'
         ? {
             calendar: {
@@ -301,11 +333,14 @@ export function createApprovalsRouter(
       (saved.preview.calendar?.before.revision !==
         card.calendar?.before.revision ||
         saved.preview.google?.etag !== card.google?.etag ||
-        saved.preview.google?.connection !== card.google?.connection)
+        saved.preview.google?.connection !== card.google?.connection ||
+        saved.preview.social?.accountId !== card.social?.accountId ||
+        saved.preview.social?.origin !== card.social?.origin ||
+        saved.preview.social?.handle !== card.social?.handle)
     ) {
-      res
-        .status(409)
-        .json({ error: 'The calendar event changed since this preview.' });
+      res.status(409).json({
+        error: 'The action or destination changed since this preview.',
+      });
       return;
     }
     const updated = await mongo.withSession((session) =>

@@ -18,6 +18,9 @@ import type { createPublicSandboxLimits } from './public-sandbox.js';
 import { createSecurityLab } from './security-lab.js';
 import { createGoogleOwnerRoutes } from './google-owner-routes.js';
 import { createGoogleActions } from './google-actions.js';
+import { createSocialActions } from './social-actions.js';
+import { createResearch, searchQuery } from '@aide/mcp-research';
+import { rateLimit } from 'express-rate-limit';
 
 export function createSessionRoutes(
   mongo: MongoClient,
@@ -25,6 +28,7 @@ export function createSessionRoutes(
   sandboxSecret: string,
   checkpointer?: MongoDBSaver,
   publicLimits?: ReturnType<typeof createPublicSandboxLimits>,
+  researchOptions?: Parameters<typeof createResearch>[0],
 ) {
   const router = Router();
   const origin = new URL(config.WEB_ORIGIN).origin;
@@ -144,6 +148,48 @@ export function createSessionRoutes(
     }),
   );
   const policy = new PolicyRepository(db);
+  if (!config.SANDBOX_PUBLIC) {
+    const research = createResearch(researchOptions);
+    const limiter = rateLimit({
+      windowMs: 60_000,
+      limit: 20,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.get('/api/research', limiter, async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const owner = await getOwner(req);
+      if (!owner) {
+        res.sendStatus(401);
+        return;
+      }
+      const query = searchQuery.safeParse(req.query.q);
+      if (!query.success) {
+        res.sendStatus(400);
+        return;
+      }
+      await ready();
+      const decision = await policy.decide(
+        { id: owner.user.id, kind: 'owner' },
+        {
+          tool: 'web_search',
+          recipients: [],
+          sensitivity: 'public',
+        },
+        'agent',
+        new Date(),
+      );
+      if (decision.outcome !== 'allow') {
+        res.status(403).json(decision);
+        return;
+      }
+      try {
+        res.json(await research.search(query.data));
+      } catch {
+        res.status(502).json({ error: 'Research provider unavailable.' });
+      }
+    });
+  }
   router.use(
     '/trust',
     json({ limit: '16kb' }),
@@ -181,6 +227,7 @@ export function createSessionRoutes(
         origin,
         async (req) => (await getOwner(req))?.user.id,
         createGoogleActions(db, config).preview,
+        createSocialActions(config).preview,
       ),
     );
   if (checkpointer)

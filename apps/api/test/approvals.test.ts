@@ -127,6 +127,31 @@ describe.skipIf(!uri)('approval API', () => {
     ).toBe(0);
   });
 
+  it('previews a social draft and requires the owner to approve it', async () => {
+    const draft = {
+      tool: 'publish_social',
+      content: { text: 'Demo checklist is ready.' },
+    };
+    await post('')
+      .send({ ...draft, content: { text: '[restricted] fixture' } })
+      .expect(403);
+    const created = await post('', 'social-owner').send(draft).expect(201);
+    const { id } = created.body;
+    const preview = (await get('social-owner').expect(200)).body[0];
+    expect(preview).toMatchObject({
+      status: 'pending',
+      action: draft,
+      preview: { decision: { outcome: 'require_approval' } },
+    });
+    await post('/' + id + '/resolve', 'another')
+      .send({ version: 0, decision: 'approved' })
+      .expect(409);
+    await post('/' + id + '/resolve', 'social-owner')
+      .send({ version: 0, decision: 'approved' })
+      .expect(204);
+    expect(await db.collection('mockSocialPosts').countDocuments()).toBe(0);
+  });
+
   it('rejects undo after the deadline and displays the calendar diff', async () => {
     const result = await post('')
       .send({

@@ -9,6 +9,7 @@ import { MongoClient as CheckpointClient } from 'mongodb-checkpoint';
 import { z } from 'zod';
 import { createApprovalProcessor } from './execute.js';
 import { makeGoogleWorkerExecutor } from '@aide/api/google-actions';
+import { makeSocialWorkerExecutor } from '@aide/api/social-actions';
 
 const config = z
   .object({
@@ -42,6 +43,7 @@ const execute = createApprovalProcessor(
   graph.resume,
   undefined,
   makeGoogleWorkerExecutor(mongo.db(), process.env),
+  makeSocialWorkerExecutor(process.env),
 );
 const worker = new Worker<{ id: string }>(name, (job) => execute(job.data.id), {
   connection,
