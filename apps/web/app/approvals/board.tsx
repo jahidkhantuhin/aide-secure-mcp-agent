@@ -308,6 +308,10 @@ export function ApprovalBoard({
               <p className="text-sm text-neutral-300">
                 {preview.decision.reasons.join(' ')}
               </p>
+              <details className="text-sm text-neutral-300">
+                <summary className="cursor-pointer">Approval ID</summary>
+                <code className="mt-1 block break-all">{row._id}</code>
+              </details>
               {row.status === 'pending' && editing !== row._id && (
                 <div className="flex flex-wrap gap-2">
                   <Button

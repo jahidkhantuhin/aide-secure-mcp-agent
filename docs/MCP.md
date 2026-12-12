@@ -21,7 +21,7 @@ Connect, select **Tools**, and list the tools. Try `list_events` with start `202
 
 ## Claude Desktop
 
-After `pnpm install`, open **Settings → Developer → Edit Config** in Claude Desktop. Add these entries under `mcpServers` and replace `D:/GITHUB/aide-secure-mcp-agent` if your checkout is elsewhere. Use an absolute Node executable path for `command` if Desktop cannot resolve `node`.
+After `pnpm install`, build both servers with `pnpm --filter @aide/mcp-calendar --filter @aide/mcp-mail build`. Open **Settings → Developer → Edit Config** in Claude Desktop. Add these entries under `mcpServers` and replace `D:/GITHUB/aide-secure-mcp-agent` if your checkout is elsewhere. Use an absolute Node executable path for `command` if Desktop cannot resolve `node`.
 
 ```json
 {
@@ -29,15 +29,13 @@ After `pnpm install`, open **Settings → Developer → Edit Config** in Claude 
     "aide-calendar": {
       "command": "node",
       "args": [
-        "D:/GITHUB/aide-secure-mcp-agent/packages/mcp-calendar/node_modules/tsx/dist/cli.mjs",
-        "D:/GITHUB/aide-secure-mcp-agent/packages/mcp-calendar/src/stdio.ts"
+        "D:/GITHUB/aide-secure-mcp-agent/packages/mcp-calendar/dist/stdio.js"
       ]
     },
     "aide-mail": {
       "command": "node",
       "args": [
-        "D:/GITHUB/aide-secure-mcp-agent/packages/mcp-mail/node_modules/tsx/dist/cli.mjs",
-        "D:/GITHUB/aide-secure-mcp-agent/packages/mcp-mail/src/stdio.ts"
+        "D:/GITHUB/aide-secure-mcp-agent/packages/mcp-mail/dist/stdio.js"
       ]
     }
   }
@@ -53,3 +51,16 @@ Set `AIDE_MCP_ISSUER`, `AIDE_MCP_JWKS_URL`, and `AIDE_MCP_ORIGIN` together to re
 The protected resource publishes metadata at `/.well-known/oauth-protected-resource/mcp/calendar` and `/.well-known/oauth-protected-resource/mcp/mail`. Clients discover the issuer there. The API validates the token signature, issuer, audience, expiration, and scope. Use an MCP client that validates the authorization-response issuer and binds registration credentials to the issuing authorization server. Google Workspace tokens belong to the provider integration and are separate from MCP bearer tokens. [MCP SDK authorization guidance](https://ts.sdk.modelcontextprotocol.io/v2/migration/support-2026-07-28#auth-on-2026-07-28)
 
 Set `AIDE_MCP_GOOGLE_SUBJECT` to the owner's exact subject at that issuer to expose `/mcp/google/calendar` and `/mcp/google/mail`. Issue access tokens for their exact resource URL and matching calendar or mail scope. Connect the corresponding Google account through the owner workspace first. The Google tools expose timed Calendar events with structured title facts, Gmail search references, and guarded Gmail metadata. Use the Approvals page for Google writes.
+
+## Approval preview app
+
+Set `AIDE_MCP_APPROVALS_SUBJECT` to the owner's exact issuer subject. Connect to `/mcp/approvals` using a token for that resource and scope `mcp:approvals`. Expand **Approval ID** on a card in Aide and pass that UUID to `preview_approval`. An Apps-capable host can render the linked sandboxed HTML card. Other hosts receive text. Leave out the ID to test form elicitation on a capable client, or pass the ID directly on a client without form support.
+
+The preview is read-only. Review and resolve the full request in Aide's Approvals page. [MCP Apps lifecycle](https://apps.extensions.modelcontextprotocol.io/api/documents/overview.html) · [MCP input-required flow](https://ts.sdk.modelcontextprotocol.io/v2/servers/input-required)
+
+<!-- GIF placeholder for the MCP Inspector tool and resource preview -->
+<!-- GIF placeholder for the Claude Desktop local connector -->
+
+## Package the servers locally
+
+Run `pnpm --filter @aide/mcp-calendar pack`, `pnpm --filter @aide/mcp-mail pack`, or `pnpm --filter @aide/mcp-approvals pack` to create a local tarball. Calendar and mail include executable stdio entry points and ship mock data. Approvals exports a hosted handler that requires an owner-scoped lookup. The package manifests include the MCP registry names and compiled entry points.

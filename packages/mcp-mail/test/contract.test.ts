@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { MockProvider, seedWorld } from '@aide/mock-world';
 import { mailDraftSchema } from '@aide/shared/mock-world';
@@ -10,7 +9,6 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMailHandler } from '../src/index.js';
 
-const require = createRequire(import.meta.url);
 const agent = { name: 'aide-contract-test', version: '0.1.0' };
 const content = {
   to: 'ari@example.test',
@@ -160,10 +158,7 @@ it('starts the mail stdio entry point with clean protocol output', async () => {
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
-        args: [
-          require.resolve('tsx/cli'),
-          fileURLToPath(new URL('../src/stdio.ts', import.meta.url)),
-        ],
+        args: [fileURLToPath(new URL('../dist/stdio.js', import.meta.url))],
       }),
     );
     expect((await client.listTools()).tools).toHaveLength(4);

@@ -43,7 +43,7 @@ export function createMcpAuthorization(settings: McpAuthorization) {
     const resource = new URL(path, settings.origin).href;
     const metadataPath = '/.well-known/oauth-protected-resource' + path;
     const metadataUrl = new URL(metadataPath, settings.origin).href;
-    const scope = path.endsWith('/calendar') ? 'mcp:calendar' : 'mcp:mail';
+    const scope = 'mcp:' + path.slice(path.lastIndexOf('/') + 1);
     return {
       metadataPath,
       metadata: {

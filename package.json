@@ -23,12 +23,13 @@
     "owner:register": "pnpm --filter @aide/api owner:register"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "eslint": "^9.39.0",
-    "typescript-eslint": "^8.48.0",
-    "typescript": "~5.9.3",
-    "prettier": "^3.7.0",
     "husky": "^9.1.7",
-    "lint-staged": "^16.2.0"
+    "lint-staged": "^16.2.0",
+    "prettier": "^3.7.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0"
   },
   "lint-staged": {
     "*.{ts,tsx}": [

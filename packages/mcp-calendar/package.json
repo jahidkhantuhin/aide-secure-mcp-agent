@@ -1,21 +1,47 @@
 {
   "name": "@aide/mcp-calendar",
   "version": "0.1.0",
-  "private": true,
+  "description": "Mock calendar tools for Aide",
+  "mcpName": "io.github.jahidkhantuhin/aide-calendar",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jahidkhantuhin/aide-secure-mcp-agent.git",
+    "directory": "packages/mcp-calendar"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "exports": "./dist/index.js"
+  },
+  "bin": {
+    "aide-calendar": "dist/stdio.js"
+  },
+  "keywords": [
+    "mcp",
+    "aide"
+  ],
   "author": "Jahid Khan Tuhin",
   "type": "module",
   "exports": "./src/index.ts",
   "scripts": {
+    "build": "node ../../scripts/build-mcp.mjs --stdio",
+    "prepack": "pnpm run build",
     "typecheck": "tsc",
-    "test": "vitest run"
+    "test": "pnpm run build && vitest run"
   },
   "dependencies": {
-    "@aide/mock-world": "workspace:*",
-    "@aide/shared": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@aide/mock-world": "workspace:*",
+    "@aide/shared": "workspace:*",
     "@types/node": "^24.10.0",
     "tsx": "^4.20.0",
     "vitest": "^4.0.0",

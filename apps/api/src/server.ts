@@ -7,6 +7,8 @@ import { createSessionRoutes } from './session-routes.js';
 import { createApp } from './app.js';
 import { configSchema } from './config.js';
 import { createMcpRoutes } from './mcp-routes.js';
+import { createApprovalHandler } from '@aide/mcp-approvals';
+import { approvalSchema, type Approval } from '@aide/shared/approval';
 import { createGoogleMcpHandlers } from './google-mcp.js';
 import { createGoogleActions } from './google-actions.js';
 import { createPublicSandboxLimits } from './public-sandbox.js';
@@ -56,6 +58,22 @@ const mcp = config.SANDBOX_PUBLIC
               mongo.db(),
               createGoogleActions(mongo.db(), config),
             ),
+          }
+        : undefined,
+      issuer && jwksUrl && mcpOrigin && config.AIDE_MCP_APPROVALS_SUBJECT
+        ? {
+            subject: config.AIDE_MCP_APPROVALS_SUBJECT,
+            handler: createApprovalHandler(async (id) => {
+              const db = mongo.db();
+              const owner = await db
+                .collection('users')
+                .findOne({ ownerSlot: 1 }, { projection: { _id: 1 } });
+              if (!owner) return null;
+              const stored = await db
+                .collection<Approval>('approvals')
+                .findOne({ _id: id, ownerId: String(owner._id) });
+              return stored ? approvalSchema.parse(stored) : null;
+            }),
           }
         : undefined,
     );

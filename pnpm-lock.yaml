@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^9.39.0
         version: 9.39.5(jiti@2.7.0)
@@ -35,6 +38,9 @@ importers:
       '@aide/guard':
         specifier: workspace:*
         version: link:../../packages/guard
+      '@aide/mcp-approvals':
+        specifier: workspace:*
+        version: link:../../packages/mcp-approvals
       '@aide/mcp-calendar':
         specifier: workspace:*
         version: link:../../packages/mcp-calendar
@@ -278,14 +284,8 @@ importers:
         specifier: ^4.0.0
         version: 4.1.12(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  packages/mcp-calendar:
+  packages/mcp-approvals:
     dependencies:
-      '@aide/mock-world':
-        specifier: workspace:*
-        version: link:../mock-world
-      '@aide/shared':
-        specifier: workspace:*
-        version: link:../shared
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -293,6 +293,34 @@ importers:
         specifier: ^4.1.0
         version: 4.6.7
     devDependencies:
+      '@aide/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@modelcontextprotocol/client':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@types/node':
+        specifier: ^24.10.0
+        version: 24.19.2
+      vitest:
+        specifier: ^4.0.0
+        version: 4.1.12(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/mcp-calendar:
+    dependencies:
+      '@modelcontextprotocol/server':
+        specifier: 2.4.0
+        version: 2.4.0
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
+    devDependencies:
+      '@aide/mock-world':
+        specifier: workspace:*
+        version: link:../mock-world
+      '@aide/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -308,12 +336,6 @@ importers:
 
   packages/mcp-mail:
     dependencies:
-      '@aide/mock-world':
-        specifier: workspace:*
-        version: link:../mock-world
-      '@aide/shared':
-        specifier: workspace:*
-        version: link:../shared
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -321,6 +343,12 @@ importers:
         specifier: ^4.1.0
         version: 4.6.7
     devDependencies:
+      '@aide/mock-world':
+        specifier: workspace:*
+        version: link:../mock-world
+      '@aide/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
