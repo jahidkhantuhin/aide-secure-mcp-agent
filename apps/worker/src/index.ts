@@ -11,6 +11,7 @@ import { createApprovalProcessor } from './execute.js';
 import { makeGoogleWorkerExecutor } from '@aide/api/google-actions';
 import { makeSocialWorkerExecutor } from '@aide/api/social-actions';
 import { morningSchedule, refreshMorningBrief } from './brief.js';
+import { startTracing } from '@aide/shared/tracing-node';
 
 const config = z
   .object({
@@ -20,8 +21,10 @@ const config = z
     REDIS_URL: z
       .url({ protocol: /^rediss?$/ })
       .default('redis://localhost:6389'),
+    AIDE_OTLP_TRACES_URL: z.url({ protocol: /^https?$/ }).optional(),
   })
   .parse(process.env);
+const telemetry = startTracing('aide-worker', config.AIDE_OTLP_TRACES_URL);
 const mongo = new MongoClient(config.MONGODB_URI, {
   serverSelectionTimeoutMS: 2000,
 });
@@ -45,6 +48,7 @@ const execute = createApprovalProcessor(
   undefined,
   makeGoogleWorkerExecutor(mongo.db(), process.env),
   makeSocialWorkerExecutor(process.env),
+  Boolean(telemetry),
 );
 const worker = new Worker<{ id: string }>(name, (job) => execute(job.data.id), {
   connection,
@@ -137,5 +141,9 @@ try {
   await worker.close();
   await queue.close();
   connection.disconnect();
-  await Promise.all([mongo.close(), checkpoints.close()]);
+  await Promise.all([
+    mongo.close(),
+    checkpoints.close(),
+    telemetry?.shutdown(),
+  ]);
 }

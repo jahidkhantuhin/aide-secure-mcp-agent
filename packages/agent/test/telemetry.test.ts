@@ -2,7 +2,12 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { seedWorld } from '@aide/mock-world';
-import { traceApprovalWait, traceCarrier, traced } from '@aide/shared/tracing';
+import {
+  traceApprovalWait,
+  traceCarrier,
+  traced,
+  tracedApprovalStage,
+} from '@aide/shared/tracing';
 import { startTracing } from '@aide/shared/tracing-node';
 import { callMockTool } from '../src/tools.js';
 import { expect, it } from 'vitest';
@@ -53,6 +58,16 @@ it('exports MCP client and server spans in one trace and restores an approval wa
       new Date(end.getTime() - 1000),
       end,
     );
+    const savedCarrier = JSON.parse(JSON.stringify(carrier));
+    await tracedApprovalStage('resolve', savedCarrier, 'fixture', () =>
+      traced('policy.recheck', async () => undefined),
+    );
+    await tracedApprovalStage(
+      'execute',
+      savedCarrier,
+      'fixture',
+      async () => undefined,
+    );
   } finally {
     try {
       await sdk?.shutdown();
@@ -79,5 +94,18 @@ it('exports MCP client and server spans in one trace and restores an approval wa
   expect(spans.find((span) => span.name === 'approval.wait')).toMatchObject({
     traceId: root?.traceId,
     parentSpanId: root?.spanId,
+  });
+  for (const stage of ['resolve', 'execute']) {
+    expect(
+      spans.find((span) => span.name === 'approval.' + stage),
+    ).toMatchObject({
+      traceId: root?.traceId,
+      parentSpanId: root?.spanId,
+    });
+  }
+  expect(spans.find((span) => span.name === 'policy.recheck')).toMatchObject({
+    traceId: root?.traceId,
+    parentSpanId: spans.find((span) => span.name === 'approval.resolve')
+      ?.spanId,
   });
 });

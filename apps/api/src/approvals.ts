@@ -26,7 +26,12 @@ import type { createSocialActions } from './social-actions.js';
 import type { createApprovalNotifications } from './approval-notifications.js';
 import { approvalLinkToken } from './approval-links.js';
 import { rateLimit } from 'express-rate-limit';
-import { traceApprovalWait, traceCarrier, traced } from '@aide/shared/tracing';
+import {
+  traceApprovalWait,
+  traceCarrier,
+  traced,
+  tracedApprovalStage,
+} from '@aide/shared/tracing';
 
 function approvalView(row: Approval) {
   const { ownerId, processedAt, ...item } = approvalSchema.parse(row);
@@ -381,89 +386,91 @@ export function createApprovalsRouter(
     }
     const now = new Date();
     const action = saved.action;
-    const card =
-      decision === 'approved'
-        ? await preview(ownerId, action, saved.runId)
-        : saved.preview;
-    if (
-      !card ||
-      (decision === 'approved' && card.decision.outcome === 'deny')
-    ) {
-      res.status(403).json(card?.decision);
-      return;
-    }
-    if (
-      decision === 'approved' &&
-      (saved.preview.calendar?.before.revision !==
-        card.calendar?.before.revision ||
-        saved.preview.google?.etag !== card.google?.etag ||
-        saved.preview.google?.connection !== card.google?.connection ||
-        saved.preview.social?.accountId !== card.social?.accountId ||
-        saved.preview.social?.origin !== card.social?.origin ||
-        saved.preview.social?.handle !== card.social?.handle)
-    ) {
-      res.status(409).json({
-        error: 'The action or destination changed since this preview.',
-      });
-      return;
-    }
-    const updated = await mongo.withSession((session) =>
-      session.withTransaction(async () => {
-        if (link && link.expiresAt <= Date.now()) return false;
-        const result = await approvals.updateOne(
-          filter,
-          {
-            $inc: { version: 1 },
-            $set: {
-              status: decision,
-              action,
-              preview: card,
-              ...(decision === 'approved'
-                ? { undoUntil: new Date(now.getTime() + undoMs) }
-                : {}),
-              ...(card.calendar && decision === 'approved'
-                ? {
-                    inverse: {
-                      eventId: card.calendar.before.id,
-                      revision: card.calendar.after.revision,
-                      when: {
-                        start: card.calendar.before.start,
-                        end: card.calendar.before.end,
+    const run = await db
+      .collection<Run>('runs')
+      .findOne({ _id: saved.runId }, { projection: { trace: 1 } })
+      .catch(() => null);
+    await tracedApprovalStage('resolve', run?.trace, saved.runId, async () => {
+      const card =
+        decision === 'approved'
+          ? await preview(ownerId, action, saved.runId)
+          : saved.preview;
+      if (
+        !card ||
+        (decision === 'approved' && card.decision.outcome === 'deny')
+      ) {
+        res.status(403).json(card?.decision);
+        return;
+      }
+      if (
+        decision === 'approved' &&
+        (saved.preview.calendar?.before.revision !==
+          card.calendar?.before.revision ||
+          saved.preview.google?.etag !== card.google?.etag ||
+          saved.preview.google?.connection !== card.google?.connection ||
+          saved.preview.social?.accountId !== card.social?.accountId ||
+          saved.preview.social?.origin !== card.social?.origin ||
+          saved.preview.social?.handle !== card.social?.handle)
+      ) {
+        res.status(409).json({
+          error: 'The action or destination changed since this preview.',
+        });
+        return;
+      }
+      const updated = await mongo.withSession((session) =>
+        session.withTransaction(async () => {
+          if (link && link.expiresAt <= Date.now()) return false;
+          const result = await approvals.updateOne(
+            filter,
+            {
+              $inc: { version: 1 },
+              $set: {
+                status: decision,
+                action,
+                preview: card,
+                ...(decision === 'approved'
+                  ? { undoUntil: new Date(now.getTime() + undoMs) }
+                  : {}),
+                ...(card.calendar && decision === 'approved'
+                  ? {
+                      inverse: {
+                        eventId: card.calendar.before.id,
+                        revision: card.calendar.after.revision,
+                        when: {
+                          start: card.calendar.before.start,
+                          end: card.calendar.before.end,
+                        },
                       },
-                    },
-                  }
-                : {}),
+                    }
+                  : {}),
+              },
             },
-          },
-          { session },
-        );
-        if (!result.modifiedCount) return false;
-        await events.insertOne(
-          approvalRunEvent(saved.runId, 3, now, {
-            type: 'APPROVAL_RESOLVED',
-            approvalId: saved._id,
-            decision,
-            approverId: ownerId,
-          }),
-          { session },
-        );
-        return true;
-      }),
-    );
-    if (updated) {
-      const run = await db
-        .collection<Run>('runs')
-        .findOne({ _id: saved.runId }, { projection: { trace: 1 } })
-        .catch(() => null);
-      traceApprovalWait(
-        run?.trace,
-        saved.runId,
-        decision,
-        saved.createdAt,
-        now,
+            { session },
+          );
+          if (!result.modifiedCount) return false;
+          await events.insertOne(
+            approvalRunEvent(saved.runId, 3, now, {
+              type: 'APPROVAL_RESOLVED',
+              approvalId: saved._id,
+              decision,
+              approverId: ownerId,
+            }),
+            { session },
+          );
+          return true;
+        }),
       );
-    }
-    res.sendStatus(updated ? 204 : 409);
+      if (updated) {
+        traceApprovalWait(
+          run?.trace,
+          saved.runId,
+          decision,
+          saved.createdAt,
+          now,
+        );
+      }
+      res.sendStatus(updated ? 204 : 409);
+    });
   });
 
   router.post('/:id/undo', async (req, res) => {

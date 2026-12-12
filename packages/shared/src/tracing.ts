@@ -76,6 +76,21 @@ export function tracedMcpCall<T>(
   });
 }
 
+export function tracedApprovalStage<T>(
+  stage: 'resolve' | 'execute',
+  metadata: ReturnType<typeof traceCarrier> | undefined,
+  runId: string,
+  operation: () => Promise<T>,
+) {
+  if (!metadata?.traceparent) return operation();
+  return traced(
+    'approval.' + stage,
+    operation,
+    { attributes: { 'aide.run.id': runId } },
+    parentFrom(metadata),
+  );
+}
+
 export function traceApprovalWait(
   meta: unknown,
   id: string,
