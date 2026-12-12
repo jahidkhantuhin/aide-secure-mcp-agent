@@ -90,6 +90,14 @@ describe.skipIf(!uri)('MongoDB sessions', () => {
     await app.get('/api/brief').set('Cookie', cookie).expect(200, {
       day: '2026-11-24',
     });
+    for (let remaining = 18; remaining > 0; remaining--) {
+      await app.get('/api/brief').set('Cookie', cookie).expect(200);
+    }
+    await app
+      .get('/api/brief')
+      .set('Cookie', cookie)
+      .expect('Retry-After', /^\d+$/)
+      .expect(429);
     await app
       .post('/api/auth/sign-out')
       .set('Origin', origin)

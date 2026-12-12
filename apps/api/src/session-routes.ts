@@ -149,7 +149,13 @@ export function createSessionRoutes(
   );
   const policy = new PolicyRepository(db);
   if (auth && config.AIDE_MORNING_BRIEF_ENABLED === 'true') {
-    router.get('/api/brief', async (req, res) => {
+    const briefLimiter = rateLimit({
+      windowMs: 60_000,
+      limit: 20,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.get('/api/brief', briefLimiter, async (req, res) => {
       res.set('Cache-Control', 'no-store');
       const owner = await getOwner(req);
       if (!owner) {
