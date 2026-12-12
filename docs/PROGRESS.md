@@ -53,3 +53,9 @@ Inspector CLI verified tool discovery and a read call against both compiled stdi
 ## Step 12
 
 Added owner web research with guarded citations, MCP utilities, and social publishing through the approval queue. The mock account is the default. Dedicated followers-only Mastodon test posts, Brave search, and public HTTPS page reads have separate private-instance opt-ins.
+
+## Step 13
+
+Set `AIDE_MORNING_BRIEF_ENABLED=true` on a private instance and restart the API, web app, and worker. BullMQ schedules the owner’s brief daily at 08:00 UTC. The card shows overlaps on the mock calendar and drafts replies to fixture mail without a matching reply in the mock outbox. **Do it** opens the normal pending approval. The scheduler only saves the brief.
+
+MCP Tasks (SEP-2663) lets a client opt into an asynchronous request and poll for its result. The morning brief starts on a schedule without an MCP client request, so the worker uses BullMQ for scheduling and the existing owner approval flow for consent. A future client-initiated, long-running MCP tool could use the extension. [MCP Tasks specification](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)

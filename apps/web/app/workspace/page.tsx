@@ -5,6 +5,7 @@ import { SignOut } from './sign-out';
 import { Assistant } from '../assistant';
 import { ResearchPanel } from './research-panel';
 import { ConnectGoogle } from './connect-google';
+import { BriefCard, type Brief } from './brief-card';
 
 export default async function WorkspacePage({
   searchParams,
@@ -16,6 +17,15 @@ export default async function WorkspacePage({
   if (!response.ok) throw new Error('Owner session lookup failed');
   const owner = ownerViewSchema.parse(await response.json());
   const { calendar, gmail } = await searchParams;
+  const briefEnabled =
+    process.env.AIDE_MORNING_BRIEF_ENABLED === 'true' &&
+    process.env.SANDBOX_PUBLIC !== 'true';
+  const briefResponse = briefEnabled
+    ? await sessionRequest('/api/brief')
+    : null;
+  const brief: Brief | null = briefResponse?.ok
+    ? await briefResponse.json()
+    : null;
   const gmailEnabled =
     process.env.AIDE_GOOGLE_GMAIL_ENABLED === 'true' &&
     process.env.SANDBOX_PUBLIC !== 'true';
@@ -85,6 +95,9 @@ export default async function WorkspacePage({
         )}
       </div>
       <Assistant scope="owner" />
+      {briefEnabled && (
+        <BriefCard brief={brief} unavailable={!briefResponse?.ok} />
+      )}
       <ResearchPanel />
       <a href="/approvals" className="mt-5 inline-block text-emerald-300">
         Request approval for a mock action

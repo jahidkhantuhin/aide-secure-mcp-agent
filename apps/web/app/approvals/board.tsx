@@ -12,6 +12,10 @@ import {
 const field =
   'w-full rounded border border-neutral-600 bg-neutral-900 px-3 py-2';
 
+function scrollToRequestedApproval(card: HTMLElement | null) {
+  if (card && window.location.hash === '#' + card.id) card.scrollIntoView();
+}
+
 function draftFrom(form: FormData, provider?: 'google'): Action {
   return {
     tool: 'send',
@@ -281,6 +285,8 @@ export function ApprovalBoard({
           return (
             <article
               key={row._id}
+              id={'approval-' + row._id}
+              ref={scrollToRequestedApproval}
               className="space-y-3 rounded-lg border border-[#32403a] bg-[#171f1c] p-5"
             >
               <div className="flex items-center justify-between gap-3">

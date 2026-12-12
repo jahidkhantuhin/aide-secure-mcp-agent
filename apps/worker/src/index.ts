@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { createApprovalProcessor } from './execute.js';
 import { makeGoogleWorkerExecutor } from '@aide/api/google-actions';
 import { makeSocialWorkerExecutor } from '@aide/api/social-actions';
+import { morningSchedule, refreshMorningBrief } from './brief.js';
 
 const config = z
   .object({
@@ -56,6 +57,23 @@ queue.on('error', (error) => console.error('Approval queue:', error.message));
 const stopping = new AbortController();
 process.once('SIGINT', () => stopping.abort());
 process.once('SIGTERM', () => stopping.abort());
+const briefsEnabled =
+  process.env.AIDE_MORNING_BRIEF_ENABLED === 'true' &&
+  process.env.SANDBOX_PUBLIC !== 'true';
+const briefName = name + '-morning-brief';
+const briefQueue = briefsEnabled ? new Queue(briefName, { connection }) : null;
+const briefWorker = briefsEnabled
+  ? new Worker(briefName, () => refreshMorningBrief(mongo.db()), { connection })
+  : null;
+briefWorker?.on('error', (error) =>
+  console.error('Morning brief worker:', error.message),
+);
+briefWorker?.on('failed', (_job, error) =>
+  console.error('Morning brief job:', error.name),
+);
+briefQueue?.on('error', (error) =>
+  console.error('Morning brief queue:', error.message),
+);
 
 async function schedule() {
   const rows = await mongo
@@ -93,6 +111,15 @@ async function schedule() {
 
 console.info('Aide approval worker started');
 try {
+  await briefQueue?.upsertJobScheduler('daily-brief', morningSchedule, {
+    name: 'refresh',
+    opts: {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 1000 },
+      removeOnComplete: 7,
+      removeOnFail: 7,
+    },
+  });
   while (!stopping.signal.aborted) {
     try {
       await schedule();
@@ -105,6 +132,8 @@ try {
     await delay(500, undefined, { signal: stopping.signal }).catch(() => {});
   }
 } finally {
+  await briefWorker?.close();
+  await briefQueue?.close();
   await worker.close();
   await queue.close();
   connection.disconnect();
