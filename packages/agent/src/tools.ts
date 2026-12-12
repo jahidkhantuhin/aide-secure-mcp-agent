@@ -12,6 +12,7 @@ import {
 } from '@modelcontextprotocol/client';
 import { z } from 'zod';
 import type { Observation, Plan } from './provider.js';
+import { traceCarrier, tracedMcpCall } from '@aide/shared/tracing';
 
 export async function callMockTool(
   world: MockWorld,
@@ -39,11 +40,14 @@ export async function callMockTool(
       tool === 'list_events'
         ? { start: '2026-11-24T00:00:00Z', end: '2026-11-25T00:00:00Z' }
         : { query: query.trim() || 'design' };
-    const result = await client.callTool(
-      { name: tool, arguments: args },
-      { signal },
-    );
-    if (result.isError) throw new Error('Mock tool call failed');
+    const result = await tracedMcpCall(tool, async () => {
+      const reply = await client.callTool(
+        { name: tool, arguments: args, _meta: traceCarrier() },
+        { signal },
+      );
+      if (reply.isError) throw new Error('Mock tool call failed');
+      return reply;
+    });
     return tool === 'list_events'
       ? z
           .object({ events: z.array(calendarEventSchema) })

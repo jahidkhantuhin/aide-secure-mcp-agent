@@ -8,6 +8,7 @@ import {
   type AgentEvent,
 } from '@aide/shared/domain';
 import type { Db } from 'mongodb';
+import type { TaskUsage } from '@aide/shared/usage';
 
 export class TaskRepository {
   constructor(private readonly db: Db) {}
@@ -55,9 +56,22 @@ export class TaskRepository {
     return events.map((event) => runEventSchema.parse(event));
   }
 
-  async finish(id: string, status: 'completed' | 'failed' | 'cancelled') {
-    await this.db
-      .collection<Run>('runs')
-      .updateOne({ _id: id }, { $set: { status, updatedAt: new Date() } });
+  async finish(
+    id: string,
+    status: 'completed' | 'failed' | 'cancelled',
+    usage: TaskUsage,
+    trace: Run['trace'],
+  ) {
+    await this.db.collection<Run>('runs').updateOne(
+      { _id: id },
+      {
+        $set: {
+          status,
+          updatedAt: new Date(),
+          usage,
+          ...(trace?.traceparent && { trace }),
+        },
+      },
+    );
   }
 }

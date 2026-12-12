@@ -37,12 +37,17 @@ export function createApp(
         'req.headers.authorization',
         'req.query.code',
         'req.query.state',
+        'req.query["hub.verify_token"]',
         'res.headers["set-cookie"]',
       ],
       serializers: {
         req(request) {
           const path = request.url?.split('?')[0];
-          if (path && /^\/api\/google\/(calendar|gmail)\/callback$/.test(path))
+          if (
+            path &&
+            (/^\/api\/google\/(calendar|gmail)\/callback$/.test(path) ||
+              path === '/api/approval-webhooks/whatsapp')
+          )
             request.url = path;
           return request;
         },

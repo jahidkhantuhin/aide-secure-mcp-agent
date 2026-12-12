@@ -23,6 +23,26 @@ import { checkEgress, checkSocialEgress } from '@aide/guard/egress';
 import { recordGuard } from './guard-activity.js';
 import type { createGoogleActions } from './google-actions.js';
 import type { createSocialActions } from './social-actions.js';
+import type { createApprovalNotifications } from './approval-notifications.js';
+import { approvalLinkToken } from './approval-links.js';
+import { rateLimit } from 'express-rate-limit';
+import {
+  traceApprovalWait,
+  traceCarrier,
+  traced,
+  tracedApprovalStage,
+} from '@aide/shared/tracing';
+
+function approvalView(row: Approval) {
+  const { ownerId, processedAt, ...item } = approvalSchema.parse(row);
+  void ownerId;
+  void processedAt;
+  return approvalViewSchema.parse({
+    ...item,
+    createdAt: row.createdAt.toISOString(),
+    undoUntil: row.undoUntil?.toISOString(),
+  });
+}
 
 export function createApprovalsRouter(
   mongo: MongoClient,
@@ -33,6 +53,7 @@ export function createApprovalsRouter(
   owner: (req: Request) => Promise<string | undefined>,
   googlePreview?: ReturnType<typeof createGoogleActions>['preview'],
   socialPreview?: ReturnType<typeof createSocialActions>['preview'],
+  notifications?: ReturnType<typeof createApprovalNotifications>,
 ) {
   const router = Router();
   const db = mongo.db();
@@ -184,19 +205,39 @@ export function createApprovalsRouter(
       .sort({ createdAt: -1 })
       .limit(40)
       .toArray();
-    res.json(
-      rows.map((row) => {
-        const { ownerId, processedAt, ...item } = approvalSchema.parse(row);
-        void ownerId;
-        void processedAt;
-        return approvalViewSchema.parse({
-          ...item,
-          createdAt: row.createdAt.toISOString(),
-          undoUntil: row.undoUntil?.toISOString(),
-        });
-      }),
-    );
+    res.json(rows.map(approvalView));
   });
+
+  if (notifications) {
+    const mobileLimiter = rateLimit({
+      windowMs: 60_000,
+      limit: 20,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.post('/mobile-preview', mobileLimiter, async (req, res) => {
+      const token = approvalLinkToken.safeParse(req.body?.token);
+      const ownerId: string = res.locals.ownerId;
+      const link = token.success
+        ? notifications.verify(token.data, ownerId)
+        : null;
+      if (!link) {
+        res.sendStatus(403);
+        return;
+      }
+      const row = await approvals.findOne({
+        _id: link.id,
+        ownerId,
+        version: link.version,
+        status: 'pending',
+      });
+      if (!row) {
+        res.sendStatus(409);
+        return;
+      }
+      res.json(approvalView(row));
+    });
+  }
 
   router.post('/', async (req, res) => {
     const parsed = actionSchema.safeParse(req.body);
@@ -208,55 +249,65 @@ export function createApprovalsRouter(
     const id = randomUUID();
     const runId = randomUUID();
     const now = new Date();
-    const card = await preview(ownerId, parsed.data, runId);
-    if (!card) {
-      res.sendStatus(404);
-      return;
-    }
-    if (card.decision.outcome === 'deny') {
-      res.status(403).json(card.decision);
-      return;
-    }
-    const errors = await checkpointer.setup();
-    if (errors.length)
-      throw new AggregateError(errors, 'Approval checkpointer unavailable');
-    await graph.pause(runId, id);
-    const approval = approvalSchema.parse({
-      _id: id,
-      runId,
-      ownerId,
-      action: parsed.data,
-      preview: card,
-      status: 'pending',
-      version: 0,
-      createdAt: now,
-    });
-    await mongo.withSession((session) =>
-      session.withTransaction(async () => {
-        await approvals.insertOne(approval, { session });
-        await db.collection<Run>('runs').insertOne(
-          {
-            _id: runId,
-            principal: { kind: 'owner', id: ownerId },
-            status: 'pending',
-            createdAt: now,
-            updatedAt: now,
-          },
-          { session },
+    await traced(
+      'approval.request',
+      async () => {
+        const card = await preview(ownerId, parsed.data, runId);
+        if (!card) {
+          res.sendStatus(404);
+          return;
+        }
+        if (card.decision.outcome === 'deny') {
+          res.status(403).json(card.decision);
+          return;
+        }
+        const errors = await checkpointer.setup();
+        if (errors.length)
+          throw new AggregateError(errors, 'Approval checkpointer unavailable');
+        await graph.pause(runId, id);
+        const approval = approvalSchema.parse({
+          _id: id,
+          runId,
+          ownerId,
+          action: parsed.data,
+          preview: card,
+          status: 'pending',
+          version: 0,
+          createdAt: now,
+        });
+        await mongo.withSession((session) =>
+          session.withTransaction(async () => {
+            await approvals.insertOne(approval, { session });
+            await db.collection<Run>('runs').insertOne(
+              {
+                _id: runId,
+                principal: { kind: 'owner', id: ownerId },
+                status: 'pending',
+                createdAt: now,
+                updatedAt: now,
+                trace: traceCarrier(),
+              },
+              { session },
+            );
+            await events.insertMany(
+              [
+                approvalRunEvent(runId, 1, now, { type: 'RUN_STARTED' }),
+                approvalRunEvent(runId, 2, now, {
+                  type: 'APPROVAL_REQUESTED',
+                  approvalId: id,
+                }),
+              ],
+              { session },
+            );
+          }),
         );
-        await events.insertMany(
-          [
-            approvalRunEvent(runId, 1, now, { type: 'RUN_STARTED' }),
-            approvalRunEvent(runId, 2, now, {
-              type: 'APPROVAL_REQUESTED',
-              approvalId: id,
-            }),
-          ],
-          { session },
-        );
-      }),
+        await notifications?.notify(approval).catch(() => {
+          console.error('Approval notification delivery failed');
+        });
+        res.status(201).json({ id, runId });
+      },
+      { attributes: { 'aide.run.id': runId } },
     );
-    res.status(201).json({ id, runId });
   });
 
   router.post('/:id/edit', async (req, res) => {
@@ -270,9 +321,9 @@ export function createApprovalsRouter(
     const ownerId: string = res.locals.ownerId;
     const { version, action } = parsed.data;
     const filter = {
-      _id: req.params.id,
+      _id: { $eq: req.params.id },
       ownerId,
-      version,
+      version: { $eq: version },
       status: 'pending' as const,
     };
     const row = await approvals.findOne(filter);
@@ -296,18 +347,43 @@ export function createApprovalsRouter(
     res.sendStatus(updated.modifiedCount ? 204 : 409);
   });
 
-  router.post('/:id/resolve', async (req, res) => {
-    const parsed = resolveApprovalSchema.safeParse(req.body);
-    if (!parsed.success) {
+  const resolveLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+  });
+  router.post('/:id/resolve', resolveLimiter, async (req, res) => {
+    const id = req.params.id;
+    if (typeof id !== 'string') {
       res.sendStatus(400);
       return;
     }
     const ownerId: string = res.locals.ownerId;
-    const { version, decision } = parsed.data;
+    const mobile = Object.hasOwn(req.body ?? {}, 'token');
+    const token = approvalLinkToken.safeParse(req.body?.token);
+    const link =
+      mobile && token.success
+        ? notifications?.verify(token.data, ownerId)
+        : null;
+    if (mobile && link?.id !== id) {
+      res.sendStatus(403);
+      return;
+    }
+    const parsed = resolveApprovalSchema.safeParse(
+      link ? { version: link.version, decision: 'approved' } : req.body,
+    );
+    if (!parsed.success) {
+      res.sendStatus(400);
+      return;
+    }
+    const { version } = parsed.data;
+    const decision =
+      parsed.data.decision === 'approved' ? 'approved' : 'rejected';
     const filter = {
-      _id: req.params.id,
+      _id: { $eq: id },
       ownerId,
-      version,
+      version: { $eq: version },
       status: 'pending' as const,
     };
     const saved = await approvals.findOne(filter);
@@ -317,75 +393,91 @@ export function createApprovalsRouter(
     }
     const now = new Date();
     const action = saved.action;
-    const card =
-      decision === 'approved'
-        ? await preview(ownerId, action, saved.runId)
-        : saved.preview;
-    if (
-      !card ||
-      (decision === 'approved' && card.decision.outcome === 'deny')
-    ) {
-      res.status(403).json(card?.decision);
-      return;
-    }
-    if (
-      decision === 'approved' &&
-      (saved.preview.calendar?.before.revision !==
-        card.calendar?.before.revision ||
-        saved.preview.google?.etag !== card.google?.etag ||
-        saved.preview.google?.connection !== card.google?.connection ||
-        saved.preview.social?.accountId !== card.social?.accountId ||
-        saved.preview.social?.origin !== card.social?.origin ||
-        saved.preview.social?.handle !== card.social?.handle)
-    ) {
-      res.status(409).json({
-        error: 'The action or destination changed since this preview.',
-      });
-      return;
-    }
-    const updated = await mongo.withSession((session) =>
-      session.withTransaction(async () => {
-        const result = await approvals.updateOne(
-          filter,
-          {
-            $inc: { version: 1 },
-            $set: {
-              status: decision,
-              action,
-              preview: card,
-              ...(decision === 'approved'
-                ? { undoUntil: new Date(now.getTime() + undoMs) }
-                : {}),
-              ...(card.calendar && decision === 'approved'
-                ? {
-                    inverse: {
-                      eventId: card.calendar.before.id,
-                      revision: card.calendar.after.revision,
-                      when: {
-                        start: card.calendar.before.start,
-                        end: card.calendar.before.end,
+    const run = await db
+      .collection<Run>('runs')
+      .findOne({ _id: saved.runId }, { projection: { trace: 1 } })
+      .catch(() => null);
+    await tracedApprovalStage('resolve', run?.trace, saved.runId, async () => {
+      const card =
+        decision === 'approved'
+          ? await preview(ownerId, action, saved.runId)
+          : saved.preview;
+      if (
+        !card ||
+        (decision === 'approved' && card.decision.outcome === 'deny')
+      ) {
+        res.status(403).json(card?.decision);
+        return;
+      }
+      if (
+        decision === 'approved' &&
+        (saved.preview.calendar?.before.revision !==
+          card.calendar?.before.revision ||
+          saved.preview.google?.etag !== card.google?.etag ||
+          saved.preview.google?.connection !== card.google?.connection ||
+          saved.preview.social?.accountId !== card.social?.accountId ||
+          saved.preview.social?.origin !== card.social?.origin ||
+          saved.preview.social?.handle !== card.social?.handle)
+      ) {
+        res.status(409).json({
+          error: 'The action or destination changed since this preview.',
+        });
+        return;
+      }
+      const updated = await mongo.withSession((session) =>
+        session.withTransaction(async () => {
+          if (link && link.expiresAt <= Date.now()) return false;
+          const result = await approvals.updateOne(
+            filter,
+            {
+              $inc: { version: 1 },
+              $set: {
+                status: decision,
+                action,
+                preview: card,
+                ...(decision === 'approved'
+                  ? { undoUntil: new Date(now.getTime() + undoMs) }
+                  : {}),
+                ...(card.calendar && decision === 'approved'
+                  ? {
+                      inverse: {
+                        eventId: card.calendar.before.id,
+                        revision: card.calendar.after.revision,
+                        when: {
+                          start: card.calendar.before.start,
+                          end: card.calendar.before.end,
+                        },
                       },
-                    },
-                  }
-                : {}),
+                    }
+                  : {}),
+              },
             },
-          },
-          { session },
+            { session },
+          );
+          if (!result.modifiedCount) return false;
+          await events.insertOne(
+            approvalRunEvent(saved.runId, 3, now, {
+              type: 'APPROVAL_RESOLVED',
+              approvalId: saved._id,
+              decision,
+              approverId: ownerId,
+            }),
+            { session },
+          );
+          return true;
+        }),
+      );
+      if (updated) {
+        traceApprovalWait(
+          run?.trace,
+          saved.runId,
+          decision,
+          saved.createdAt,
+          now,
         );
-        if (!result.modifiedCount) return false;
-        await events.insertOne(
-          approvalRunEvent(saved.runId, 3, now, {
-            type: 'APPROVAL_RESOLVED',
-            approvalId: saved._id,
-            decision,
-            approverId: ownerId,
-          }),
-          { session },
-        );
-        return true;
-      }),
-    );
-    res.sendStatus(updated ? 204 : 409);
+      }
+      res.sendStatus(updated ? 204 : 409);
+    });
   });
 
   router.post('/:id/undo', async (req, res) => {

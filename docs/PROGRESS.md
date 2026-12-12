@@ -59,3 +59,11 @@ Added owner web research with guarded citations, MCP utilities, and social publi
 Set `AIDE_MORNING_BRIEF_ENABLED=true` on a private instance and restart the API, web app, and worker. BullMQ schedules the owner’s brief daily at 08:00 UTC. The card shows overlaps on the mock calendar and drafts replies to fixture mail without a matching reply in the mock outbox. **Do it** opens the normal pending approval. The scheduler only saves the brief.
 
 MCP Tasks (SEP-2663) lets a client opt into an asynchronous request and poll for its result. The morning brief starts on a schedule without an MCP client request, so the worker uses BullMQ for scheduling and the existing owner approval flow for consent. A future client-initiated, long-running MCP tool could use the extension. [MCP Tasks specification](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)
+
+## Step 14
+
+Private owner approvals can send a mobile review link. The mock sink is the default. Telegram and WhatsApp Cloud API are independent opt-ins. The link expires after five minutes, requires owner sign-in, and applies to one pending version of the approval. An explicit **Approve** tap uses the same policy, transaction and undo window as the approval board. [Mobile approvals setup](./MOBILE-APPROVALS.md)
+
+## Step 15
+
+Added optional OpenTelemetry tracing, MCP trace context, per-task token totals and configurable cost estimates. The owner Usage page shows recorded usage and trace IDs. Task explanations use the emitted plan, policy and guard events. [Tracing and usage setup](./OBSERVABILITY.md)

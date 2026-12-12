@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { mastodonOrigin } from '@aide/mcp-social/mastodon';
+import { approvalNotificationSchema } from './approval-notifications.js';
 
 export const configSchema = z
   .object({
+    ...approvalNotificationSchema.shape,
     API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     WEB_ORIGIN: z
       .url({ protocol: /^https?$/ })
@@ -18,6 +20,17 @@ export const configSchema = z
     AIDE_UNDO_SECONDS: z.coerce.number().int().min(1).max(120).default(10),
     AIDE_LLM_PROVIDER: z.enum(['mock', 'gemini', 'ollama']).optional(),
     AIDE_MODEL: z.string().min(1).optional(),
+    AIDE_INPUT_USD_PER_MILLION_TOKENS: z.coerce
+      .number()
+      .min(0)
+      .max(1_000_000)
+      .optional(),
+    AIDE_OUTPUT_USD_PER_MILLION_TOKENS: z.coerce
+      .number()
+      .min(0)
+      .max(1_000_000)
+      .optional(),
+    AIDE_OTLP_TRACES_URL: z.url({ protocol: /^https?$/ }).optional(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
     AIDE_GOOGLE_CALENDAR_ENABLED: z.enum(['true', 'false']).default('false'),
     AIDE_GOOGLE_GMAIL_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -81,6 +94,27 @@ export const configSchema = z
       .max(1000000)
       .default(10000),
   })
+  .refine(
+    (config) =>
+      (config.AIDE_TELEGRAM_APPROVALS_ENABLED === 'false' &&
+        config.AIDE_WHATSAPP_APPROVALS_ENABLED === 'false') ||
+      (!config.SANDBOX_PUBLIC &&
+        config.AIDE_SESSION_SECRET &&
+        new URL(config.WEB_ORIGIN).protocol === 'https:' &&
+        (config.AIDE_TELEGRAM_APPROVALS_ENABLED === 'false' ||
+          (config.AIDE_TELEGRAM_BOT_TOKEN && config.AIDE_TELEGRAM_CHAT_ID)) &&
+        (config.AIDE_WHATSAPP_APPROVALS_ENABLED === 'false' ||
+          (config.AIDE_WHATSAPP_ACCESS_TOKEN &&
+            config.AIDE_WHATSAPP_PHONE_NUMBER_ID &&
+            config.AIDE_WHATSAPP_RECIPIENT &&
+            config.AIDE_WHATSAPP_GRAPH_VERSION &&
+            config.AIDE_WHATSAPP_APPROVAL_TEMPLATE))),
+    {
+      path: ['WEB_ORIGIN'],
+      message:
+        'Live approval notifications require a private HTTPS instance, owner auth and channel credentials.',
+    },
+  )
   .refine(
     (config) =>
       config.AIDE_MASTODON_TEST_ENABLED !== 'true' ||

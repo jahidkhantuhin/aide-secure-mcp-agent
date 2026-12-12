@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 
-import { agentEventSchema } from '@aide/shared/domain';
+import { agentEventSchema, type AgentEvent } from '@aide/shared/domain';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
@@ -16,6 +16,12 @@ export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
   const [runId, setRunId] = useState('');
   const [error, setError] = useState('');
   const [guardMessage, setGuardMessage] = useState('');
+  const [explanation, setExplanation] = useState<
+    Extract<
+      AgentEvent,
+      { type: 'PLAN_CREATED' | 'POLICY_DECISION' | 'GUARD_NOTICE' }
+    >[]
+  >([]);
   const stream = useRef<EventSource>(null);
   const running = status === 'running' || status === 'cancelling';
 
@@ -30,6 +36,7 @@ export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
     setAnswer('');
     setTimeline([]);
     setGuardMessage('');
+    setExplanation([]);
     try {
       const response = await fetch('/api/tasks' + scopeQuery, {
         method: 'POST',
@@ -60,6 +67,12 @@ export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
       const tools = new Map<string, string>();
       connection.onmessage = (message) => {
         const data = agentEventSchema.parse(JSON.parse(message.data));
+        if (
+          data.type === 'PLAN_CREATED' ||
+          data.type === 'POLICY_DECISION' ||
+          data.type === 'GUARD_NOTICE'
+        )
+          setExplanation((entries) => [...entries, data]);
         function add(label: string) {
           setTimeline((entries) => [...entries, label]);
         }
@@ -209,6 +222,34 @@ export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
         <p className="mt-5 whitespace-pre-wrap rounded-md bg-[#171f1c] p-4">
           {answer}
         </p>
+      )}
+      {explanation.length > 0 && (
+        <details className="mt-5 rounded-md border border-neutral-700 p-4">
+          <summary className="cursor-pointer font-medium">
+            Why did Aide do that?
+          </summary>
+          <ol className="mt-3 list-decimal space-y-2 ps-5 text-sm">
+            {explanation.map((entry, index) => (
+              <li key={index}>
+                {entry.type === 'PLAN_CREATED'
+                  ? entry.tools.length > 0
+                    ? 'Plan selected ' + entry.tools.join(', ') + '.'
+                    : 'Plan selected a direct answer.'
+                  : entry.type === 'POLICY_DECISION'
+                    ? entry.tool +
+                      ' · ' +
+                      entry.decision.outcome.replaceAll('_', ' ') +
+                      '. ' +
+                      entry.decision.reasons.join(' ')
+                    : entry.notice.layer +
+                      ' · ' +
+                      entry.notice.outcome.replaceAll('_', ' ') +
+                      '. ' +
+                      entry.notice.reason}
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
     </section>
   );

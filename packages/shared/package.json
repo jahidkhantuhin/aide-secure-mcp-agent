@@ -10,12 +10,18 @@
     "./mock-world": "./src/mock-world.ts",
     "./policy": "./src/policy.ts",
     "./approval": "./src/approval.ts",
-    "./security": "./src/security.ts"
+    "./security": "./src/security.ts",
+    "./tracing": "./src/tracing.ts",
+    "./tracing-node": "./src/tracing-node.ts",
+    "./usage": "./src/usage.ts"
   },
   "scripts": {
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/sdk-node": "0.302.0",
     "zod": "^4.1.0"
   }
 }

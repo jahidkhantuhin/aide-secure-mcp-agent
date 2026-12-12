@@ -1,6 +1,6 @@
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import type { MongoDBSaver } from '@langchain/langgraph-checkpoint-mongodb';
-import { ownerViewSchema } from '@aide/shared/domain';
+import { ownerViewSchema, type Run } from '@aide/shared/domain';
 import { Router, json, type Request } from 'express';
 import type { MongoClient } from 'mongodb';
 import type { z } from 'zod';
@@ -21,6 +21,8 @@ import { createGoogleActions } from './google-actions.js';
 import { createSocialActions } from './social-actions.js';
 import { createResearch, searchQuery } from '@aide/mcp-research';
 import { rateLimit } from 'express-rate-limit';
+import { createApprovalNotifications } from './approval-notifications.js';
+import { createApprovalWebhook } from './approval-webhook.js';
 
 export function createSessionRoutes(
   mongo: MongoClient,
@@ -32,6 +34,20 @@ export function createSessionRoutes(
 ) {
   const router = Router();
   const origin = new URL(config.WEB_ORIGIN).origin;
+  if (
+    !config.SANDBOX_PUBLIC &&
+    config.AIDE_WHATSAPP_APPROVALS_ENABLED === 'true' &&
+    config.AIDE_WHATSAPP_WEBHOOK_VERIFY_TOKEN &&
+    config.AIDE_WHATSAPP_APP_SECRET
+  ) {
+    router.use(
+      '/api/approval-webhooks/whatsapp',
+      createApprovalWebhook(
+        config.AIDE_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+        config.AIDE_WHATSAPP_APP_SECRET,
+      ),
+    );
+  }
   const db = mongo.db();
   const cookie = sandboxCookie(origin, sandboxSecret);
   if (config.SANDBOX_PUBLIC) {
@@ -148,6 +164,45 @@ export function createSessionRoutes(
     }),
   );
   const policy = new PolicyRepository(db);
+  if (auth) {
+    const usageLimiter = rateLimit({
+      windowMs: 60_000,
+      limit: 20,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.get('/api/usage', usageLimiter, async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const owner = await getOwner(req);
+      if (!owner) {
+        res.sendStatus(401);
+        return;
+      }
+      await ready();
+      const rows = await db
+        .collection<Run>('runs')
+        .find(
+          {
+            'principal.kind': 'owner',
+            'principal.id': owner.user.id,
+            usage: { $exists: true },
+          },
+          { projection: { createdAt: 1, status: 1, usage: 1, trace: 1 } },
+        )
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(25)
+        .toArray();
+      res.json(
+        rows.map((row) => ({
+          id: row._id,
+          createdAt: row.createdAt,
+          status: row.status,
+          usage: row.usage,
+          traceId: row.trace?.traceparent?.split('-')[1],
+        })),
+      );
+    });
+  }
   if (auth && config.AIDE_MORNING_BRIEF_ENABLED === 'true') {
     const briefLimiter = rateLimit({
       windowMs: 60_000,
@@ -251,6 +306,9 @@ export function createSessionRoutes(
         async (req) => (await getOwner(req))?.user.id,
         createGoogleActions(db, config).preview,
         createSocialActions(config).preview,
+        secret
+          ? createApprovalNotifications(db, config, origin, secret)
+          : undefined,
       ),
     );
   if (checkpointer)

@@ -7,6 +7,7 @@ import {
   timeRange,
 } from '@aide/shared/mock-world';
 import { z } from 'zod';
+import { tracedMcpHandler } from '@aide/shared/tracing';
 
 function result(structuredContent: Record<string, unknown>) {
   return {
@@ -32,7 +33,10 @@ export function createCalendarServer(provider: CalendarProvider) {
         openWorldHint: false,
       },
     },
-    async (range) => result({ events: await provider.listEvents(range) }),
+    (range, ctx) =>
+      tracedMcpHandler('list_events', ctx.mcpReq._meta, async () =>
+        result({ events: await provider.listEvents(range) }),
+      ),
   );
   server.registerTool(
     'find_free_time',
@@ -50,8 +54,10 @@ export function createCalendarServer(provider: CalendarProvider) {
         openWorldHint: false,
       },
     },
-    async ({ range, durationMinutes }) =>
-      result({ slot: await provider.findFreeTime(range, durationMinutes) }),
+    ({ range, durationMinutes }, ctx) =>
+      tracedMcpHandler('find_free_time', ctx.mcpReq._meta, async () =>
+        result({ slot: await provider.findFreeTime(range, durationMinutes) }),
+      ),
   );
   server.registerTool(
     'propose_change',
@@ -66,7 +72,10 @@ export function createCalendarServer(provider: CalendarProvider) {
         openWorldHint: false,
       },
     },
-    async (change) => result(await provider.proposeChange(change)),
+    (change, ctx) =>
+      tracedMcpHandler('propose_change', ctx.mcpReq._meta, async () =>
+        result(await provider.proposeChange(change)),
+      ),
   );
   server.registerTool(
     'apply_change',
@@ -81,7 +90,10 @@ export function createCalendarServer(provider: CalendarProvider) {
         openWorldHint: false,
       },
     },
-    async (change) => result(await provider.applyChange(change)),
+    (change, ctx) =>
+      tracedMcpHandler('apply_change', ctx.mcpReq._meta, async () =>
+        result(await provider.applyChange(change)),
+      ),
   );
   return server;
 }

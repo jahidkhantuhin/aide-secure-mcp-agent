@@ -25,6 +25,8 @@ import { PolicyRepository } from './policy-repository.js';
 import { prepareWorld } from './quarantine-world.js';
 import { recordGuard } from './guard-activity.js';
 import type { GuardNotice } from '@aide/shared/security';
+import { traceCarrier, traced } from '@aide/shared/tracing';
+import { createTaskUsage } from '@aide/shared/usage';
 
 type TaskAccess = {
   principal: Principal;
@@ -92,6 +94,17 @@ export function createTaskRouter(
       AbortSignal.timeout(60_000),
     ]);
     const base = { runId: run._id, threadId: run._id };
+    const taskProvider =
+      access.principal.kind === 'sandbox' ? 'mock' : provider;
+    const input = config.AIDE_INPUT_USD_PER_MILLION_TOKENS;
+    const output = config.AIDE_OUTPUT_USD_PER_MILLION_TOKENS;
+    const usage = createTaskUsage(
+      taskProvider,
+      taskProvider === 'mock' ? undefined : config.AIDE_MODEL,
+      input !== undefined && output !== undefined
+        ? { input, output }
+        : undefined,
+    );
     let sequence = 0;
     let phase = '';
     let failureMessage: string | undefined;
@@ -128,7 +141,10 @@ export function createTaskRouter(
         );
       }
       signal.throwIfAborted();
-      const { facts, safeWorld, riskByTool } = prepareWorld(world);
+      const { facts, safeWorld, riskByTool } = await traced(
+        'task.quarantine',
+        () => prepareWorld(world),
+      );
       const flagged = facts.filter((fact) => fact.signals.length > 0).length;
       const withheld = facts.filter((fact) => fact.riskScore >= 70).length;
       async function notify(notice: GuardNotice) {
@@ -149,6 +165,7 @@ export function createTaskRouter(
         checkpointer,
         facts: facts.filter((fact) => fact.riskScore < 70),
         llm: access.principal.kind === 'sandbox' ? mock : owner,
+        recordUsage: usage.record,
         authorizeTool: async (name) => {
           const decision = await policy.decide(
             access.principal,
@@ -212,7 +229,7 @@ export function createTaskRouter(
               message: failureMessage ?? 'The task could not finish.',
             };
     await append(event);
-    await repository.finish(run._id, status);
+    await repository.finish(run._id, status, usage.snapshot(), traceCarrier());
   }
 
   router.use((req, res, next) => {
@@ -249,15 +266,22 @@ export function createTaskRouter(
       const run = await repository.create(access.principal);
       const controller = new AbortController();
       active.set(run._id, controller);
-      void execute(run, parsed.data.prompt, access, controller).catch(
-        (error: unknown) => {
-          active.delete(run._id);
-          req.log.error(
-            { err: error, runId: run._id },
-            'Could not persist task result',
-          );
+      void traced(
+        'task.run',
+        () => execute(run, parsed.data.prompt, access, controller),
+        {
+          attributes: {
+            'aide.run.id': run._id,
+            'aide.principal.kind': access.principal.kind,
+          },
         },
-      );
+      ).catch((error: unknown) => {
+        active.delete(run._id);
+        req.log.error(
+          { err: error, runId: run._id },
+          'Could not persist task result',
+        );
+      });
       res.status(202).json({ id: run._id });
     } finally {
       starting--;

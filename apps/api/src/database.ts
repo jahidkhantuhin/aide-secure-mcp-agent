@@ -3,6 +3,9 @@ import type { Db } from 'mongodb';
 export async function ensureIndexes(db: Db) {
   await Promise.all([
     db
+      .collection('mockApprovalNotifications')
+      .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db
       .collection('googleGmailOAuthAttempts')
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db
@@ -36,6 +39,12 @@ export async function ensureIndexes(db: Db) {
     db
       .collection('runs')
       .createIndex({ 'principal.kind': 1, 'principal.id': 1, createdAt: -1 }),
+    db
+      .collection('runs')
+      .createIndex(
+        { 'principal.kind': 1, 'principal.id': 1, createdAt: -1, _id: -1 },
+        { partialFilterExpression: { usage: { $exists: true } } },
+      ),
     db
       .collection('runEvents')
       .createIndex({ runId: 1, sequence: 1 }, { unique: true }),

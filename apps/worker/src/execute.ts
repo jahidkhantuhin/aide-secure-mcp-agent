@@ -12,6 +12,7 @@ import {
   type MongoClient,
 } from 'mongodb';
 import { checkEgress, checkSocialEgress } from '@aide/guard/egress';
+import { tracedApprovalStage } from '@aide/shared/tracing';
 
 export async function executeOnce(
   mongo: MongoClient,
@@ -51,6 +52,7 @@ export function createApprovalProcessor(
   clock = () => new Date(),
   executeGoogle?: (item: Approval) => Promise<void>,
   executeSocial?: (item: Approval) => Promise<void>,
+  traceExecution = false,
 ) {
   const db = mongo.db();
   const approvals = db.collection<Approval>('approvals');
@@ -120,146 +122,167 @@ export function createApprovalProcessor(
       initial.status !== 'undone'
     )
       return;
-    const now = clock();
-    if (
-      initial.status === 'approved' &&
-      (!initial.undoUntil || initial.undoUntil > now)
-    ) {
-      throw new Error('Undo window is still open');
-    }
-    await resume(initial.runId, initial.status);
-    const liveResult =
-      initial.status === 'approved' && initial.action.provider
-        ? await dispatch(initial, now)
-        : undefined;
-    await executeOnce(mongo, id, now, async (session) => {
-      const row = await approvals.findOne({ _id: id }, { session });
-      if (!row || row.processedAt || row.status !== initial.status)
-        throw new Error('Approval changed before execution');
-      const item = approvalSchema.parse(row);
-      let final = item.status;
-      let failureMessage =
-        'The calendar changed after this action was previewed.';
+    const { runId, status: resolution } = initial;
+    const run = traceExecution
+      ? await db
+          .collection<Run>('runs')
+          .findOne({ _id: runId }, { projection: { trace: 1 } })
+          .catch(() => null)
+      : null;
+    await tracedApprovalStage('execute', run?.trace, runId, async () => {
+      const now = clock();
       if (
-        item.status === 'approved' &&
-        item.action.tool === 'send' &&
-        checkEgress(item.action.content).outcome === 'deny'
+        initial.status === 'approved' &&
+        (!initial.undoUntil || initial.undoUntil > now)
       ) {
-        final = 'failed';
-        failureMessage = 'Egress blocked the outbound action.';
-        await db.collection('guardActivity').insertOne(
-          {
-            principal: { kind: 'owner', id: item.ownerId },
-            layer: 'egress',
-            outcome: 'blocked',
-            reason: failureMessage,
-            at: now,
-            expiresAt: new Date(now.getTime() + 7 * 86400000),
-          },
-          { session },
-        );
-      } else if (
-        item.status === 'approved' &&
-        item.action.tool === 'publish_social'
-      ) {
-        if (checkSocialEgress(item.action.content.text).outcome === 'deny') {
+        throw new Error('Undo window is still open');
+      }
+      await resume(runId, resolution);
+      const liveResult =
+        initial.status === 'approved' && initial.action.provider
+          ? await dispatch(initial, now)
+          : undefined;
+      await executeOnce(mongo, id, now, async (session) => {
+        const row = await approvals.findOne({ _id: id }, { session });
+        if (!row || row.processedAt || row.status !== initial.status)
+          throw new Error('Approval changed before execution');
+        const item = approvalSchema.parse(row);
+        let final = item.status;
+        let failureMessage =
+          'The calendar changed after this action was previewed.';
+        if (
+          item.status === 'approved' &&
+          item.action.tool === 'send' &&
+          checkEgress(item.action.content).outcome === 'deny'
+        ) {
           final = 'failed';
-          failureMessage = 'Egress blocked the social post.';
-        } else if (item.action.provider === 'mastodon') {
+          failureMessage = 'Egress blocked the outbound action.';
+          await db.collection('guardActivity').insertOne(
+            {
+              principal: { kind: 'owner', id: item.ownerId },
+              layer: 'egress',
+              outcome: 'blocked',
+              reason: failureMessage,
+              at: now,
+              expiresAt: new Date(now.getTime() + 7 * 86400000),
+            },
+            { session },
+          );
+        } else if (
+          item.status === 'approved' &&
+          item.action.tool === 'publish_social'
+        ) {
+          if (checkSocialEgress(item.action.content.text).outcome === 'deny') {
+            final = 'failed';
+            failureMessage = 'Egress blocked the social post.';
+          } else if (item.action.provider === 'mastodon') {
+            final = liveResult ? 'executed' : 'failed';
+            failureMessage =
+              'Mastodon did not confirm the post. Check the test account before requesting it again.';
+          } else {
+            await db
+              .collection<{
+                _id: string;
+                ownerId: string;
+                text: string;
+                publishedAt: Date;
+              }>('mockSocialPosts')
+              .insertOne(
+                {
+                  _id: id,
+                  ownerId: item.ownerId,
+                  text: item.action.content.text,
+                  publishedAt: now,
+                },
+                { session },
+              );
+            final = 'executed';
+          }
+        } else if (
+          item.status === 'approved' &&
+          item.action.provider === 'google'
+        ) {
           final = liveResult ? 'executed' : 'failed';
           failureMessage =
-            'Mastodon did not confirm the post. Check the test account before requesting it again.';
-        } else {
-          await db
-            .collection<{
-              _id: string;
-              ownerId: string;
-              text: string;
-              publishedAt: Date;
-            }>('mockSocialPosts')
-            .insertOne(
-              {
-                _id: id,
-                ownerId: item.ownerId,
-                text: item.action.content.text,
-                publishedAt: now,
-              },
-              { session },
-            );
-          final = 'executed';
-        }
-      } else if (
-        item.status === 'approved' &&
-        item.action.provider === 'google'
-      ) {
-        final = liveResult ? 'executed' : 'failed';
-        failureMessage =
-          'Google did not confirm the action. Check Google before requesting it again.';
-      } else if (item.status === 'approved' && item.action.tool === 'send') {
-        await outbox.insertOne(
-          {
-            _id: id,
-            ownerId: item.ownerId,
-            content: item.action.content,
-            sentAt: now,
-          },
-          { session },
-        );
-        final = 'executed';
-      } else if (item.status === 'approved' && item.preview.calendar) {
-        const { before, after } = item.preview.calendar;
-        const calendarId = item.ownerId + ':' + before.id;
-        const saved = await calendar.findOne({ _id: calendarId }, { session });
-        const current = saved
-          ? calendarEventSchema.parse(saved.event)
-          : seedWorld(item.ownerId).calendar.find(
-              (entry) => entry.id === before.id,
-            );
-        if (current?.revision !== before.revision) final = 'failed';
-        else {
-          await calendar.updateOne(
-            { _id: calendarId },
+            'Google did not confirm the action. Check Google before requesting it again.';
+        } else if (item.status === 'approved' && item.action.tool === 'send') {
+          await outbox.insertOne(
             {
-              $set: { ownerId: item.ownerId, eventId: before.id, event: after },
+              _id: id,
+              ownerId: item.ownerId,
+              content: item.action.content,
+              sentAt: now,
             },
-            { upsert: true, session },
+            { session },
           );
           final = 'executed';
+        } else if (item.status === 'approved' && item.preview.calendar) {
+          const { before, after } = item.preview.calendar;
+          const calendarId = item.ownerId + ':' + before.id;
+          const saved = await calendar.findOne(
+            { _id: calendarId },
+            { session },
+          );
+          const current = saved
+            ? calendarEventSchema.parse(saved.event)
+            : seedWorld(item.ownerId).calendar.find(
+                (entry) => entry.id === before.id,
+              );
+          if (current?.revision !== before.revision) final = 'failed';
+          else {
+            await calendar.updateOne(
+              { _id: calendarId },
+              {
+                $set: {
+                  ownerId: item.ownerId,
+                  eventId: before.id,
+                  event: after,
+                },
+              },
+              { upsert: true, session },
+            );
+            final = 'executed';
+          }
         }
-      }
-      await approvals.updateOne(
-        { _id: id },
-        { $set: { status: final, processedAt: now }, $inc: { version: 1 } },
-        { session },
-      );
-      const status =
-        final === 'executed'
-          ? 'completed'
-          : final === 'failed'
-            ? 'failed'
-            : 'cancelled';
-      await db
-        .collection<Run>('runs')
-        .updateOne(
-          { _id: item.runId },
-          { $set: { status, updatedAt: now } },
+        await approvals.updateOne(
+          { _id: id },
+          { $set: { status: final, processedAt: now }, $inc: { version: 1 } },
           { session },
         );
-      const event =
-        status === 'completed'
-          ? { type: 'RUN_FINISHED' }
-          : status === 'failed'
-            ? {
-                type: 'RUN_ERROR',
-                message: failureMessage,
-              }
-            : { type: 'RUN_CANCELLED' };
-      await db
-        .collection<RunEvent>('runEvents')
-        .insertOne(
-          approvalRunEvent(item.runId, final === 'undone' ? 5 : 4, now, event),
-          { session },
-        );
+        const status =
+          final === 'executed'
+            ? 'completed'
+            : final === 'failed'
+              ? 'failed'
+              : 'cancelled';
+        await db
+          .collection<Run>('runs')
+          .updateOne(
+            { _id: item.runId },
+            { $set: { status, updatedAt: now } },
+            { session },
+          );
+        const event =
+          status === 'completed'
+            ? { type: 'RUN_FINISHED' }
+            : status === 'failed'
+              ? {
+                  type: 'RUN_ERROR',
+                  message: failureMessage,
+                }
+              : { type: 'RUN_CANCELLED' };
+        await db
+          .collection<RunEvent>('runEvents')
+          .insertOne(
+            approvalRunEvent(
+              item.runId,
+              final === 'undone' ? 5 : 4,
+              now,
+              event,
+            ),
+            { session },
+          );
+      });
     });
   };
 }

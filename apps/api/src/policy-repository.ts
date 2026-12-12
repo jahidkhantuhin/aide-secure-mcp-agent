@@ -11,6 +11,7 @@ import {
   type PolicyDecision,
 } from '@aide/shared/policy';
 import { MongoServerError, type Db } from 'mongodb';
+import { traced } from '@aide/shared/tracing';
 
 type Version = {
   principal: Principal;
@@ -133,30 +134,36 @@ export class PolicyRepository {
     now: Date,
     runId?: string,
   ) {
-    const policy = await this.latest(principal);
-    const grants = await this.activeGrants(principal, now);
-    const decision = evaluatePolicy(
-      input,
-      policy.modes,
-      grants.map((grant) => ({ ...grant, id: grant._id })),
-      now,
+    return traced(
+      'policy.evaluate',
+      async () => {
+        const policy = await this.latest(principal);
+        const grants = await this.activeGrants(principal, now);
+        const decision = evaluatePolicy(
+          input,
+          policy.modes,
+          grants.map((grant) => ({ ...grant, id: grant._id })),
+          now,
+        );
+        const action =
+          source === 'preview'
+            ? 'policy_preview'
+            : decision.grantId
+              ? 'grant_used'
+              : 'policy_decision';
+        await this.db.collection<Audit>('auditLogs').insertOne({
+          _id: randomUUID(),
+          principal,
+          action,
+          tool: input.tool,
+          policyVersion: policy.version,
+          createdAt: now,
+          decision,
+          ...(runId ? { runId } : {}),
+        });
+        return decision;
+      },
+      { attributes: { 'aide.policy.tool': input.tool } },
     );
-    const action =
-      source === 'preview'
-        ? 'policy_preview'
-        : decision.grantId
-          ? 'grant_used'
-          : 'policy_decision';
-    await this.db.collection<Audit>('auditLogs').insertOne({
-      _id: randomUUID(),
-      principal,
-      action,
-      tool: input.tool,
-      policyVersion: policy.version,
-      createdAt: now,
-      decision,
-      ...(runId ? { runId } : {}),
-    });
-    return decision;
   }
 }

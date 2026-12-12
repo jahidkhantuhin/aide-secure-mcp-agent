@@ -357,9 +357,12 @@ export function ApprovalBoard({
               <p className="text-sm text-neutral-300">
                 {preview.reversibility}
               </p>
-              <p className="text-sm text-neutral-300">
-                {preview.decision.reasons.join(' ')}
-              </p>
+              <details className="text-sm text-neutral-300">
+                <summary className="cursor-pointer">
+                  Why does this need review?
+                </summary>
+                <p className="mt-1">{preview.decision.reasons.join(' ')}</p>
+              </details>
               <details className="text-sm text-neutral-300">
                 <summary className="cursor-pointer">Approval ID</summary>
                 <code className="mt-1 block break-all">{row._id}</code>
