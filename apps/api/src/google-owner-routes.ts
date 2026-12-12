@@ -1,4 +1,5 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import type { Db } from 'mongodb';
 import { timeRange } from '@aide/shared/mock-world';
 import { createGoogleGmailClient, gmailScopes } from './google-gmail.js';
@@ -58,7 +59,7 @@ export function createGoogleOwnerRoutes(
   const credentialOwner = (ownerId: string) =>
     service === 'calendar' ? ownerId : `gmail:${ownerId}`;
 
-  router.use(async (req, res, next) => {
+  const requireOwner: RequestHandler = async (req, res, next) => {
     const id = await owner(req);
     if (!id) {
       res.sendStatus(401);
@@ -67,8 +68,26 @@ export function createGoogleOwnerRoutes(
     res.locals.ownerId = id;
     res.set('Referrer-Policy', 'no-referrer');
     next();
+  };
+  const connectLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
   });
-  router.post('/connect', async (req, res) => {
+  const callbackLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+  });
+  const readLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 60,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+  });
+  router.post('/connect', connectLimit, requireOwner, async (req, res) => {
     if (req.get('Origin') !== origin) {
       res.sendStatus(403);
       return;
@@ -82,7 +101,7 @@ export function createGoogleOwnerRoutes(
     });
     res.json({ url: url.href });
   });
-  router.get('/callback', async (req, res) => {
+  router.get('/callback', callbackLimit, requireOwner, async (req, res) => {
     const { state, code } = req.query;
     if (typeof state !== 'string' || !/^[\w-]{43}$/.test(state)) {
       res.sendStatus(400);
@@ -130,7 +149,7 @@ export function createGoogleOwnerRoutes(
     }
   });
   if (service === 'gmail') {
-    router.get('/status', async (_req, res) => {
+    router.get('/status', readLimit, requireOwner, async (_req, res) => {
       const id: string = res.locals.ownerId;
       const available = await credentials.findOne({ _id: id });
       if (!available) {
@@ -159,7 +178,7 @@ export function createGoogleOwnerRoutes(
     });
     return router;
   }
-  router.get('/events', async (req, res) => {
+  router.get('/events', readLimit, requireOwner, async (req, res) => {
     const range = timeRange.safeParse(req.query);
     if (!range.success) {
       res.sendStatus(400);

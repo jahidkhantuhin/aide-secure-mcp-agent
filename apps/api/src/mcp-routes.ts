@@ -7,17 +7,23 @@ import {
   toNodeHandler,
 } from '@modelcontextprotocol/node';
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import {
   createMcpAuthorization,
   type McpAuthorization,
 } from './mcp-authorization.js';
 import type { createGoogleMcpHandlers } from './google-mcp.js';
+import type { createApprovalHandler } from '@aide/mcp-approvals';
 
 export function createMcpRoutes(
   settings?: McpAuthorization,
   google?: {
     subject: string;
     handlers: ReturnType<typeof createGoogleMcpHandlers>;
+  },
+  approvals?: {
+    subject: string;
+    handler: ReturnType<typeof createApprovalHandler>;
   },
 ) {
   const router = Router();
@@ -26,6 +32,7 @@ export function createMcpRoutes(
     '/mcp/calendar': createCalendarHandler(provider),
     '/mcp/mail': createMailHandler(provider),
     ...(settings && google?.handlers),
+    ...(settings && approvals && { '/mcp/approvals': approvals.handler }),
   };
   const validateHost = localhostHostValidation();
   const validateOrigin = localhostOriginValidation();
@@ -35,7 +42,11 @@ export function createMcpRoutes(
     const serve = toNodeHandler(handler, { maxRequestBodySize: 32 * 1024 });
     const resource = authorization?.(
       path,
-      path.startsWith('/mcp/google/') ? google?.subject : undefined,
+      path.startsWith('/mcp/google/')
+        ? google?.subject
+        : path === '/mcp/approvals'
+          ? approvals?.subject
+          : undefined,
     );
     if (resource) {
       router.get(resource.metadataPath, (req, res) => {
@@ -43,7 +54,13 @@ export function createMcpRoutes(
         res.json(resource.metadata);
       });
     }
-    router.all(path, async (req, res) => {
+    const requestLimit = rateLimit({
+      windowMs: 60_000,
+      limit: 120,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.all(path, requestLimit, async (req, res) => {
       if (!validateHost(req, res) || !validateOrigin(req, res)) return;
       const denial = await resource?.authorize(req.get('Authorization'));
       if (denial) {
