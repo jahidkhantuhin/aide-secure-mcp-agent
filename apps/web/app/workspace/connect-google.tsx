@@ -30,9 +30,9 @@ export function ConnectGoogle({
     }
   }
   return (
-    <div className="mt-5">
+    <div>
       <Button variant="secondary" disabled={pending} onClick={connect}>
-        {label}
+        {pending ? 'Opening Google…' : label}
       </Button>
       {error && (
         <p role="alert" className="mt-2 text-rose-300">

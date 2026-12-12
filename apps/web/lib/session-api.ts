@@ -7,6 +7,7 @@ export async function sessionRequest(
     | '/api/auth/me'
     | '/api/brief'
     | '/api/usage'
+    | '/api/google/calendar/status'
     | '/api/google/gmail/status'
     | '/api/sandbox'
     | '/trust'
