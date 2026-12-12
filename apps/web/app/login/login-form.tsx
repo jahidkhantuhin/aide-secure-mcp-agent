@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-export function LoginForm() {
+export function LoginForm({ onSignedIn }: { onSignedIn?: () => void } = {}) {
   const router = useRouter();
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -32,8 +32,11 @@ export function LoginForm() {
         );
         return;
       }
-      router.replace('/workspace');
-      router.refresh();
+      if (onSignedIn) onSignedIn();
+      else {
+        router.replace('/workspace');
+        router.refresh();
+      }
     } catch {
       setError('Unable to reach the API. Try again.');
     } finally {

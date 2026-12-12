@@ -19,6 +19,10 @@ const config: NextConfig = {
         source: '/api/approvals/:path*',
         destination: apiOrigin + '/approvals/:path*',
       },
+      {
+        source: '/api/approval-webhooks/whatsapp',
+        destination: apiOrigin + '/api/approval-webhooks/whatsapp',
+      },
       { source: '/api/trust/:path*', destination: apiOrigin + '/trust/:path*' },
       { source: '/api/tasks/:path*', destination: apiOrigin + '/tasks/:path*' },
       { source: '/api/health', destination: apiOrigin + '/health' },

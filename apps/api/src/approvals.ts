@@ -23,6 +23,20 @@ import { checkEgress, checkSocialEgress } from '@aide/guard/egress';
 import { recordGuard } from './guard-activity.js';
 import type { createGoogleActions } from './google-actions.js';
 import type { createSocialActions } from './social-actions.js';
+import type { createApprovalNotifications } from './approval-notifications.js';
+import { approvalLinkToken } from './approval-links.js';
+import { rateLimit } from 'express-rate-limit';
+
+function approvalView(row: Approval) {
+  const { ownerId, processedAt, ...item } = approvalSchema.parse(row);
+  void ownerId;
+  void processedAt;
+  return approvalViewSchema.parse({
+    ...item,
+    createdAt: row.createdAt.toISOString(),
+    undoUntil: row.undoUntil?.toISOString(),
+  });
+}
 
 export function createApprovalsRouter(
   mongo: MongoClient,
@@ -33,6 +47,7 @@ export function createApprovalsRouter(
   owner: (req: Request) => Promise<string | undefined>,
   googlePreview?: ReturnType<typeof createGoogleActions>['preview'],
   socialPreview?: ReturnType<typeof createSocialActions>['preview'],
+  notifications?: ReturnType<typeof createApprovalNotifications>,
 ) {
   const router = Router();
   const db = mongo.db();
@@ -184,19 +199,39 @@ export function createApprovalsRouter(
       .sort({ createdAt: -1 })
       .limit(40)
       .toArray();
-    res.json(
-      rows.map((row) => {
-        const { ownerId, processedAt, ...item } = approvalSchema.parse(row);
-        void ownerId;
-        void processedAt;
-        return approvalViewSchema.parse({
-          ...item,
-          createdAt: row.createdAt.toISOString(),
-          undoUntil: row.undoUntil?.toISOString(),
-        });
-      }),
-    );
+    res.json(rows.map(approvalView));
   });
+
+  if (notifications) {
+    const mobileLimiter = rateLimit({
+      windowMs: 60_000,
+      limit: 20,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.post('/mobile-preview', mobileLimiter, async (req, res) => {
+      const token = approvalLinkToken.safeParse(req.body?.token);
+      const ownerId: string = res.locals.ownerId;
+      const link = token.success
+        ? notifications.verify(token.data, ownerId)
+        : null;
+      if (!link) {
+        res.sendStatus(403);
+        return;
+      }
+      const row = await approvals.findOne({
+        _id: link.id,
+        ownerId,
+        version: link.version,
+        status: 'pending',
+      });
+      if (!row) {
+        res.sendStatus(409);
+        return;
+      }
+      res.json(approvalView(row));
+    });
+  }
 
   router.post('/', async (req, res) => {
     const parsed = actionSchema.safeParse(req.body);
@@ -256,6 +291,9 @@ export function createApprovalsRouter(
         );
       }),
     );
+    await notifications?.notify(approval).catch(() => {
+      console.error('Approval notification delivery failed');
+    });
     res.status(201).json({ id, runId });
   });
 
@@ -296,13 +334,31 @@ export function createApprovalsRouter(
     res.sendStatus(updated.modifiedCount ? 204 : 409);
   });
 
-  router.post('/:id/resolve', async (req, res) => {
-    const parsed = resolveApprovalSchema.safeParse(req.body);
+  const resolveLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+  });
+  router.post('/:id/resolve', resolveLimiter, async (req, res) => {
+    const ownerId: string = res.locals.ownerId;
+    const mobile = Object.hasOwn(req.body ?? {}, 'token');
+    const token = approvalLinkToken.safeParse(req.body?.token);
+    const link =
+      mobile && token.success
+        ? notifications?.verify(token.data, ownerId)
+        : null;
+    if (mobile && link?.id !== req.params.id) {
+      res.sendStatus(403);
+      return;
+    }
+    const parsed = resolveApprovalSchema.safeParse(
+      link ? { version: link.version, decision: 'approved' } : req.body,
+    );
     if (!parsed.success) {
       res.sendStatus(400);
       return;
     }
-    const ownerId: string = res.locals.ownerId;
     const { version, decision } = parsed.data;
     const filter = {
       _id: req.params.id,
@@ -345,6 +401,7 @@ export function createApprovalsRouter(
     }
     const updated = await mongo.withSession((session) =>
       session.withTransaction(async () => {
+        if (link && link.expiresAt <= Date.now()) return false;
         const result = await approvals.updateOne(
           filter,
           {

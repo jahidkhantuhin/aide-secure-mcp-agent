@@ -3,6 +3,9 @@ import type { Db } from 'mongodb';
 export async function ensureIndexes(db: Db) {
   await Promise.all([
     db
+      .collection('mockApprovalNotifications')
+      .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db
       .collection('googleGmailOAuthAttempts')
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db

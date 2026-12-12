@@ -21,6 +21,8 @@ import { createGoogleActions } from './google-actions.js';
 import { createSocialActions } from './social-actions.js';
 import { createResearch, searchQuery } from '@aide/mcp-research';
 import { rateLimit } from 'express-rate-limit';
+import { createApprovalNotifications } from './approval-notifications.js';
+import { createApprovalWebhook } from './approval-webhook.js';
 
 export function createSessionRoutes(
   mongo: MongoClient,
@@ -32,6 +34,20 @@ export function createSessionRoutes(
 ) {
   const router = Router();
   const origin = new URL(config.WEB_ORIGIN).origin;
+  if (
+    !config.SANDBOX_PUBLIC &&
+    config.AIDE_WHATSAPP_APPROVALS_ENABLED === 'true' &&
+    config.AIDE_WHATSAPP_WEBHOOK_VERIFY_TOKEN &&
+    config.AIDE_WHATSAPP_APP_SECRET
+  ) {
+    router.use(
+      '/api/approval-webhooks/whatsapp',
+      createApprovalWebhook(
+        config.AIDE_WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+        config.AIDE_WHATSAPP_APP_SECRET,
+      ),
+    );
+  }
   const db = mongo.db();
   const cookie = sandboxCookie(origin, sandboxSecret);
   if (config.SANDBOX_PUBLIC) {
@@ -251,6 +267,9 @@ export function createSessionRoutes(
         async (req) => (await getOwner(req))?.user.id,
         createGoogleActions(db, config).preview,
         createSocialActions(config).preview,
+        secret
+          ? createApprovalNotifications(db, config, origin, secret)
+          : undefined,
       ),
     );
   if (checkpointer)

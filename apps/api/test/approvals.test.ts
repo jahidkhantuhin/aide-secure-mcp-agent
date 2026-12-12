@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { ensureIndexes } from '../src/database.js';
 import { createApprovalsRouter } from '../src/approvals.js';
+import { createApprovalNotifications } from '../src/approval-notifications.js';
+import { configSchema } from '../src/config.js';
 
 const origin = 'http://localhost:3000';
 const uri = process.env.TEST_MONGODB_URI;
@@ -42,6 +44,14 @@ describe.skipIf(!uri)('approval API', () => {
       60_000,
       origin,
       async (req) => req.get('x-test-owner'),
+      undefined,
+      undefined,
+      createApprovalNotifications(
+        db,
+        configSchema.parse({}),
+        origin,
+        'fixture-approval-secret',
+      ),
     ),
   );
   const app = request(createApp({ mongo: ping, redis: ping }, origin, router));
@@ -125,6 +135,36 @@ describe.skipIf(!uri)('approval API', () => {
         .collection('approvals')
         .countDocuments({ 'action.content.body': '[restricted] QA marker' }),
     ).toBe(0);
+  });
+
+  it('requires the owner and consumes a phone approval through the normal version check', async () => {
+    const {
+      body: { id },
+    } = await post('').send(action).expect(201);
+    const notification = await db
+      .collection('mockApprovalNotifications')
+      .findOne({ approvalId: id });
+    expect(notification).toBeTruthy();
+    const token = new URL(notification?.url).hash.slice(1);
+    await app
+      .post('/approvals/mobile-preview')
+      .set('origin', origin)
+      .send({ token })
+      .expect(401);
+    await post('/mobile-preview', 'another').send({ token }).expect(403);
+    await post('/mobile-preview').send({ token }).expect(200);
+    expect(await db.collection('approvals').findOne({ _id: id })).toMatchObject(
+      { status: 'pending' },
+    );
+    const outcomes = await Promise.all([
+      post('/' + id + '/resolve').send({ token }),
+      post('/' + id + '/resolve').send({ token }),
+    ]);
+    expect(outcomes.map((item) => item.status).sort()).toEqual([204, 409]);
+    await post('/mobile-preview').send({ token }).expect(409);
+    await post('/' + id + '/undo')
+      .send({})
+      .expect(204);
   });
 
   it('previews a social draft and requires the owner to approve it', async () => {
