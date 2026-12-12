@@ -19,6 +19,14 @@ Run `pnpm google:check` to print the redirect URI and requested scope and check 
 
 ## Provider status
 
-The Calendar write adapter sends an ETag-based conditional update. The Gmail adapter supports search, raw message reads, plain-text MIME drafts, and sending with separate token callbacks. The current owner workspace and its approval flow use mock writes. Live Calendar writes and Gmail access require a completed connection and approval integration.
+The Calendar write adapter sends an ETag-based conditional update. The Gmail adapter supports search, raw message reads, plain-text MIME drafts, and sending. The workspace approval flow currently uses mock writes. The Gmail smoke command runs separately with explicit operator flags for creating a draft or sending to the connected mailbox.
 
 Gmail read access uses the restricted `gmail.readonly` scope. Draft management uses the restricted `gmail.compose` scope, which also grants send access at Google. Direct sends can use the narrower, sensitive `gmail.send` scope. [Gmail scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes)
+
+## Gmail consent and smoke test
+
+1. Enable the Gmail API in the same Google Cloud project. In **Data Access**, add the Gmail read and compose scopes above. In **Clients**, register `http://localhost:3000/api/google/gmail/callback` or the exact HTTPS equivalent based on `WEB_ORIGIN`.
+2. Add `AIDE_GOOGLE_GMAIL_ENABLED=true` to the ignored owner `.env`. Reuse the OAuth client configuration and token encryption key, and keep `SANDBOX_PUBLIC=false`.
+3. Restart Aide, sign in to the owner workspace, and click **Connect Gmail**. If the Testing-mode grant expires or is revoked, click **Reconnect Gmail** and grant consent again.
+4. Run `pnpm google:check` to see the refresh status. Run `pnpm google:smoke` to search the inbox and read one message if available. The command prints status flags without exposing message contents or recipient addresses.
+5. To create a persistent sample draft addressed to the connected mailbox, run `pnpm google:smoke --gmail-draft`. To send a sample to that same mailbox, explicitly run `pnpm google:smoke --gmail-send-self`. Gmail supplies the address through the authenticated profile.

@@ -2,6 +2,10 @@ import { mailContentSchema, type MailContent } from '@aide/shared/mock-world';
 import { z } from 'zod';
 
 const gmailBase = 'https://gmail.googleapis.com/gmail/v1/users/me/';
+export const gmailScopes = [
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.compose',
+] as const;
 const gmailId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const messageRef = z.object({ id: gmailId, threadId: gmailId });
 const threading = z.strictObject({
@@ -96,6 +100,11 @@ export function createGoogleGmailClient(
     return response.json() as Promise<unknown>;
   }
   return {
+    async profile() {
+      return z
+        .object({ emailAddress: z.email() })
+        .parse(await call('profile', 'read'));
+    },
     async search(query: string) {
       const params = new URLSearchParams({
         q: z.string().max(1000).parse(query),

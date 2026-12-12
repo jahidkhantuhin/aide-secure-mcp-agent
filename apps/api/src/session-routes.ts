@@ -16,7 +16,7 @@ import { createApprovalsRouter } from './approvals.js';
 import { listGuardActivity } from './guard-activity.js';
 import type { createPublicSandboxLimits } from './public-sandbox.js';
 import { createSecurityLab } from './security-lab.js';
-import { createGoogleCalendarRoutes } from './google-calendar-routes.js';
+import { createGoogleOwnerRoutes } from './google-owner-routes.js';
 
 export function createSessionRoutes(
   mongo: MongoClient,
@@ -59,6 +59,7 @@ export function createSessionRoutes(
       '/api/sandbox',
       '/api/security-lab',
       '/api/google/calendar',
+      '/api/google/gmail',
       '/tasks',
       '/trust',
       '/approvals',
@@ -85,22 +86,24 @@ export function createSessionRoutes(
     AIDE_GOOGLE_OAUTH_CLIENT_SECRET: clientSecret,
     AIDE_GOOGLE_TOKEN_KEY: tokenKey,
   } = config;
-  if (
-    config.AIDE_GOOGLE_CALENDAR_ENABLED === 'true' &&
-    !config.SANDBOX_PUBLIC &&
-    clientId &&
-    clientSecret &&
-    tokenKey
-  ) {
-    router.use(
-      '/api/google/calendar',
-      createGoogleCalendarRoutes(
-        db,
-        origin,
-        { clientId, clientSecret, key: Buffer.from(tokenKey, 'hex') },
-        async (req) => (await getOwner(req))?.user.id,
-      ),
-    );
+  if (!config.SANDBOX_PUBLIC && clientId && clientSecret && tokenKey) {
+    const services = {
+      calendar: config.AIDE_GOOGLE_CALENDAR_ENABLED,
+      gmail: config.AIDE_GOOGLE_GMAIL_ENABLED,
+    };
+    for (const service of ['calendar', 'gmail'] as const) {
+      if (services[service] !== 'true') continue;
+      router.use(
+        '/api/google/' + service,
+        createGoogleOwnerRoutes(
+          db,
+          origin,
+          { clientId, clientSecret, key: Buffer.from(tokenKey, 'hex') },
+          async (req) => (await getOwner(req))?.user.id,
+          service,
+        ),
+      );
+    }
   }
   if (auth) {
     const handler = toNodeHandler(auth);

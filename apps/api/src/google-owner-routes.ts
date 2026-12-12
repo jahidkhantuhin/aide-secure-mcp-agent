@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import type { Db } from 'mongodb';
 import { timeRange } from '@aide/shared/mock-world';
+import { createGoogleGmailClient, gmailScopes } from './google-gmail.js';
 import {
   createGoogleCalendarReader,
   GoogleCalendarError,
@@ -11,15 +12,18 @@ import {
   requestCalendarToken,
 } from './google-oauth.js';
 
-export function createGoogleCalendarRoutes(
+export function createGoogleOwnerRoutes(
   db: Db,
   origin: string,
   settings: { clientId: string; clientSecret: string; key: Buffer },
   owner: (req: Request) => Promise<string | undefined>,
+  service: 'calendar' | 'gmail' = 'calendar',
+  request: typeof fetch = fetch,
 ) {
   const oauth = {
     ...settings,
-    redirectUri: origin + '/api/google/calendar/callback',
+    redirectUri: origin + '/api/google/' + service + '/callback',
+    scopes: service === 'gmail' ? gmailScopes : undefined,
   };
   const vault = createGoogleTokenVault(settings.key);
   const attempts = db.collection<{
@@ -27,11 +31,20 @@ export function createGoogleCalendarRoutes(
     ownerId: string;
     verifier: string;
     expiresAt: Date;
-  }>('googleCalendarOAuthAttempts');
+  }>(
+    service === 'calendar'
+      ? 'googleCalendarOAuthAttempts'
+      : 'googleGmailOAuthAttempts',
+  );
   const credentials = db.collection<{ _id: string; refreshToken: string }>(
-    'googleCalendarCredentials',
+    service === 'calendar'
+      ? 'googleCalendarCredentials'
+      : 'googleGmailCredentials',
   );
   const router = Router();
+  const messageUrl = origin + '/workspace?' + service + '=';
+  const credentialOwner = (ownerId: string) =>
+    service === 'calendar' ? ownerId : `gmail:${ownerId}`;
 
   router.use(async (req, res, next) => {
     const id = await owner(req);
@@ -74,28 +87,66 @@ export function createGoogleCalendarRoutes(
       return;
     }
     if (typeof code !== 'string' || !code || code.length > 2048) {
-      res.redirect(303, origin + '/workspace?calendar=not-connected');
+      res.redirect(303, messageUrl + 'not-connected');
       return;
     }
     try {
-      const token = await requestCalendarToken(oauth, {
-        code,
-        verifier: attempt.verifier,
-      });
+      const token = await requestCalendarToken(
+        oauth,
+        {
+          code,
+          verifier: attempt.verifier,
+        },
+        request,
+      );
       if (!token.refresh_token) {
-        res.redirect(303, origin + '/workspace?calendar=not-connected');
+        res.redirect(303, messageUrl + 'not-connected');
         return;
       }
       await credentials.updateOne(
         { _id: id },
-        { $set: { refreshToken: vault.seal(token.refresh_token, id) } },
+        {
+          $set: {
+            refreshToken: vault.seal(token.refresh_token, credentialOwner(id)),
+          },
+        },
         { upsert: true },
       );
-      res.redirect(303, origin + '/workspace?calendar=connected');
+      res.redirect(303, messageUrl + 'connected');
     } catch {
-      res.redirect(303, origin + '/workspace?calendar=not-connected');
+      res.redirect(303, messageUrl + 'not-connected');
     }
   });
+  if (service === 'gmail') {
+    router.get('/status', async (_req, res) => {
+      const id: string = res.locals.ownerId;
+      const available = await credentials.findOne({ _id: id });
+      if (!available) {
+        res.json({ state: 'not-connected' });
+        return;
+      }
+      try {
+        const client = createGoogleGmailClient(async () => {
+          const token = await requestCalendarToken(
+            oauth,
+            {
+              refreshToken: vault.open(
+                available.refreshToken,
+                credentialOwner(id),
+              ),
+            },
+            request,
+          );
+          return token.access_token;
+        }, request);
+        await client.profile();
+        res.json({ state: 'connected' });
+      } catch {
+        res.json({ state: 'reconnect' });
+      }
+    });
+    return router;
+  }
   router.get('/events', async (req, res) => {
     const range = timeRange.safeParse(req.query);
     if (!range.success) {
@@ -110,11 +161,15 @@ export function createGoogleCalendarRoutes(
     }
     try {
       const reader = createGoogleCalendarReader(async () => {
-        const token = await requestCalendarToken(oauth, {
-          refreshToken: vault.open(available.refreshToken, id),
-        });
+        const token = await requestCalendarToken(
+          oauth,
+          {
+            refreshToken: vault.open(available.refreshToken, id),
+          },
+          request,
+        );
         return token.access_token;
-      });
+      }, request);
       res.json({ events: await reader.listEvents(range.data) });
     } catch (error) {
       res.status(502).json({

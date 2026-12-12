@@ -41,9 +41,9 @@ export function createApp(
       ],
       serializers: {
         req(request) {
-          if (request.url?.split('?')[0] === '/api/google/calendar/callback') {
-            request.url = '/api/google/calendar/callback';
-          }
+          const path = request.url?.split('?')[0];
+          if (path && /^\/api\/google\/(calendar|gmail)\/callback$/.test(path))
+            request.url = path;
           return request;
         },
       },

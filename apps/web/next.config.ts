@@ -32,6 +32,10 @@ const config: NextConfig = {
         destination: apiOrigin + '/api/google/calendar/:path*',
       },
       {
+        source: '/api/google/gmail/:path*',
+        destination: apiOrigin + '/api/google/gmail/:path*',
+      },
+      {
         source: '/api/security-lab',
         destination: apiOrigin + '/api/security-lab',
       },

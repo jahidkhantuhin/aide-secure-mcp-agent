@@ -18,6 +18,7 @@ export const configSchema = z
     AIDE_MODEL: z.string().min(1).optional(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
     AIDE_GOOGLE_CALENDAR_ENABLED: z.enum(['true', 'false']).default('false'),
+    AIDE_GOOGLE_GMAIL_ENABLED: z.enum(['true', 'false']).default('false'),
     AIDE_GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
     AIDE_GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
     AIDE_GOOGLE_TOKEN_KEY: z
@@ -78,7 +79,8 @@ export const configSchema = z
   )
   .refine(
     (config) =>
-      config.AIDE_GOOGLE_CALENDAR_ENABLED !== 'true' ||
+      (config.AIDE_GOOGLE_CALENDAR_ENABLED !== 'true' &&
+        config.AIDE_GOOGLE_GMAIL_ENABLED !== 'true') ||
       (!config.SANDBOX_PUBLIC &&
         config.AIDE_SESSION_SECRET &&
         config.AIDE_GOOGLE_OAUTH_CLIENT_ID &&
@@ -87,7 +89,7 @@ export const configSchema = z
     {
       path: ['AIDE_GOOGLE_CALENDAR_ENABLED'],
       message:
-        'Google Calendar requires owner auth, OAuth credentials and a token key, and cannot run in public mode.',
+        'Google integrations require owner auth, OAuth credentials and a token key, and cannot run in public mode.',
     },
   )
   .refine(

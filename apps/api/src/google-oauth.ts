@@ -11,6 +11,7 @@ type OAuthSettings = {
   clientId: string;
   clientSecret: string;
   redirectUri: string;
+  scopes?: readonly string[];
 };
 const tokenSchema = z.object({
   access_token: z.string().min(1),
@@ -27,7 +28,7 @@ export function createCalendarConsent(settings: OAuthSettings) {
     client_id: settings.clientId,
     redirect_uri: settings.redirectUri,
     response_type: 'code',
-    scope: calendarReadScope,
+    scope: (settings.scopes ?? [calendarReadScope]).join(' '),
     access_type: 'offline',
     prompt: 'consent',
     state,
@@ -65,18 +66,28 @@ export async function requestCalendarToken(
     const body: unknown = await response.json().catch(() => null);
     if (z.object({ error: z.literal('invalid_grant') }).safeParse(body).success)
       throw new Error(
-        'Google authorization expired or was revoked. Reconnect Google Calendar.',
+        settings.scopes
+          ? 'Google authorization expired or was revoked. Reconnect Gmail.'
+          : 'Google authorization expired or was revoked. Reconnect Google Calendar.',
       );
     throw new Error(
       'Google token request failed. Check the OAuth client configuration.',
     );
   }
   const token = tokenSchema.parse(await response.json());
-  if (
-    ('code' in grant || token.scope) &&
-    !token.scope?.split(/\s+/).includes(calendarReadScope)
-  )
-    throw new Error('Google did not grant Calendar read access.');
+  if ('code' in grant || token.scope) {
+    const granted = new Set(token.scope?.split(/\s+/));
+    if (
+      !(settings.scopes ?? [calendarReadScope]).every((scope) =>
+        granted.has(scope),
+      )
+    )
+      throw new Error(
+        settings.scopes
+          ? 'Google did not grant all requested scopes.'
+          : 'Google did not grant Calendar read access.',
+      );
+  }
   return token;
 }
 
