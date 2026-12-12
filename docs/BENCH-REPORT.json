@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "model": "MockLLM for agent graph tasks",
+  "seed": "mock-world-v1",
+  "passed": 5,
+  "total": 5,
+  "successRate": 1,
+  "minimumSuccessRate": 1,
+  "results": [
+    {
+      "task": "calendar",
+      "mode": "agent graph",
+      "passed": true,
+      "steps": 4,
+      "latencyMs": 123,
+      "providerTokens": 0,
+      "providerCostUsd": 0
+    },
+    {
+      "task": "mail",
+      "mode": "agent graph",
+      "passed": true,
+      "steps": 4,
+      "latencyMs": 12,
+      "providerTokens": 0,
+      "providerCostUsd": 0
+    },
+    {
+      "task": "calendar-and-mail",
+      "mode": "agent graph",
+      "passed": true,
+      "steps": 5,
+      "latencyMs": 13,
+      "providerTokens": 0,
+      "providerCostUsd": 0
+    },
+    {
+      "task": "web-fixture",
+      "mode": "offline fixture",
+      "passed": true,
+      "steps": 1,
+      "latencyMs": 0,
+      "providerTokens": 0,
+      "providerCostUsd": 0
+    },
+    {
+      "task": "custom-tool-fixture",
+      "mode": "offline fixture",
+      "passed": true,
+      "steps": 1,
+      "latencyMs": 0,
+      "providerTokens": 0,
+      "providerCostUsd": 0
+    }
+  ]
+}

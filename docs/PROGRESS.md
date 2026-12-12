@@ -33,3 +33,7 @@ Added tool-free extraction, bounded source normalization, a fixed-vocabulary pla
 ## Step 8
 
 Added a mock-only public mode with Redis request limits and a shared task budget. Security Lab runs fixed egress fixtures and records session-scoped results. Added a nonce-based public browser CSP and a Playwright smoke test to the shared verification gate.
+
+## Step 9
+
+Added a MockLLM task benchmark for calendar and inbox reads, offline web and custom-tool fixtures, and a defensive fixture report covering quarantine, policy, and egress. The public sandbox integration test verifies read-only behavior and trace isolation across real sessions. All suites run through the shared verification gate.
