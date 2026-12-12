@@ -36,7 +36,18 @@ void redis
     console.error('Redis startup error:', error.message),
   );
 
-const mcp = config.SANDBOX_PUBLIC ? null : createMcpRoutes();
+const {
+  AIDE_MCP_ISSUER: issuer,
+  AIDE_MCP_JWKS_URL: jwksUrl,
+  AIDE_MCP_ORIGIN: mcpOrigin,
+} = config;
+const mcp = config.SANDBOX_PUBLIC
+  ? null
+  : createMcpRoutes(
+      issuer && jwksUrl && mcpOrigin
+        ? { issuer, jwksUrl, origin: mcpOrigin }
+        : undefined,
+    );
 const publicLimits = config.SANDBOX_PUBLIC
   ? createPublicSandboxLimits(
       redis,

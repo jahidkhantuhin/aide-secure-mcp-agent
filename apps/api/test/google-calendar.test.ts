@@ -1,10 +1,35 @@
 import { expect, it, vi } from 'vitest';
-import { createGoogleCalendarReader } from '../src/google-calendar.js';
+import {
+  createGoogleCalendarReader,
+  createGoogleCalendarWriter,
+} from '../src/google-calendar.js';
 
 const range = {
   start: '2026-11-24T00:00:00Z',
   end: '2026-11-25T00:00:00Z',
 };
+
+it('sends the reviewed ETag with Calendar writes and rejects a stale preview', async () => {
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(null, { status: 412 }));
+  const writer = createGoogleCalendarWriter(
+    async () => 'fixture-token',
+    request,
+  );
+  await expect(
+    writer.reschedule('event-one', '"reviewed"', range),
+  ).rejects.toThrow('fresh preview');
+  expect(request).toHaveBeenCalledOnce();
+  expect(request.mock.calls[0][1]).toMatchObject({
+    method: 'PATCH',
+    headers: { 'If-Match': '"reviewed"' },
+    body: JSON.stringify({
+      start: { dateTime: range.start },
+      end: { dateTime: range.end },
+    }),
+  });
+});
 
 it('reads paginated timed events from the primary Calendar using a bearer token', async () => {
   const event = {

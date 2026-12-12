@@ -12,3 +12,13 @@ This owner-only integration reads timed events from the primary Calendar. The As
 External Testing supports up to 100 listed test users. Google shows a consent warning and expires Calendar authorizations and refresh tokens after seven days. To re-consent, use **Connect or reconnect Google Calendar** again. For redirect errors, compare the complete registered URI against `WEB_ORIGIN` and the callback path. For an access denial, check the test-user list and your account administrator's OAuth policy.
 
 Google documentation checked December 12, 2026. [Google Auth Platform](https://support.google.com/cloud/answer/15544987) · [Testing limits](https://support.google.com/cloud/answer/15549945) · [OAuth for web servers](https://developers.google.com/identity/protocols/oauth2/web-server) · [Calendar events list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)
+
+## Calendar diagnostics
+
+Run `pnpm google:check` to print the redirect URI and requested scope and check whether the stored owner grant can refresh. This does not query Calendar events. Run `pnpm google:smoke` to refresh and list the timed-event count for the next seven days. Both commands leave Calendar records unchanged and print no event titles, identities, or credentials. Use the printed redirect URI to compare with the Google Cloud client registration.
+
+## Provider status
+
+The Calendar write adapter sends an ETag-based conditional update. The Gmail adapter supports search, raw message reads, plain-text MIME drafts, and sending with separate token callbacks. The current owner workspace and its approval flow use mock writes. Live Calendar writes and Gmail access require a completed connection and approval integration.
+
+Gmail read access uses the restricted `gmail.readonly` scope. Draft management uses the restricted `gmail.compose` scope, which also grants send access at Google. Direct sends can use the narrower, sensitive `gmail.send` scope. [Gmail scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes)

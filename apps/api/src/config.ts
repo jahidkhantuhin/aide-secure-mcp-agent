@@ -24,6 +24,9 @@ export const configSchema = z
       .string()
       .regex(/^[0-9a-fA-F]{64}$/)
       .optional(),
+    AIDE_MCP_ISSUER: z.url({ protocol: /^https$/ }).optional(),
+    AIDE_MCP_JWKS_URL: z.url({ protocol: /^https$/ }).optional(),
+    AIDE_MCP_ORIGIN: z.url({ protocol: /^https$/ }).optional(),
     OLLAMA_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .default('http://127.0.0.1:11434/v1'),
@@ -85,5 +88,23 @@ export const configSchema = z
       path: ['AIDE_GOOGLE_CALENDAR_ENABLED'],
       message:
         'Google Calendar requires owner auth, OAuth credentials and a token key, and cannot run in public mode.',
+    },
+  )
+  .refine(
+    (config) =>
+      !(
+        config.AIDE_MCP_ISSUER ||
+        config.AIDE_MCP_JWKS_URL ||
+        config.AIDE_MCP_ORIGIN
+      ) ||
+      Boolean(
+        config.AIDE_MCP_ISSUER &&
+        config.AIDE_MCP_JWKS_URL &&
+        config.AIDE_MCP_ORIGIN,
+      ),
+    {
+      path: ['AIDE_MCP_ISSUER'],
+      message:
+        'Configure the MCP issuer, JWKS URL, and public origin together.',
     },
   );

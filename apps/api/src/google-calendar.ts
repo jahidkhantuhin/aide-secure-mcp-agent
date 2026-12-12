@@ -7,6 +7,54 @@ import { z } from 'zod';
 
 export const calendarReadScope =
   'https://www.googleapis.com/auth/calendar.events.readonly';
+export const calendarWriteScope =
+  'https://www.googleapis.com/auth/calendar.events.owned';
+
+export function createGoogleCalendarWriter(
+  getAccessToken: () => Promise<string>,
+  request: typeof fetch = fetch,
+) {
+  return {
+    async reschedule(eventId: string, etag: string, range: TimeRange) {
+      const id = z
+        .string()
+        .regex(/^[\w-]{1,1024}$/)
+        .parse(eventId);
+      const version = z
+        .string()
+        .regex(/^"[^"\s\x00-\x1f\x7f]{1,250}"$/)
+        .parse(etag);
+      const { start, end } = timeRange.parse(range);
+      const accessToken = await getAccessToken();
+      const response = await request(
+        'https://www.googleapis.com/calendar/v3/calendars/primary/events/' +
+          encodeURIComponent(id),
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'If-Match': version,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            start: { dateTime: start },
+            end: { dateTime: end },
+          }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      if (response.status === 412)
+        throw new Error(
+          'Google Calendar event changed. Review a fresh preview before retrying.',
+        );
+      if (!response.ok) throw new GoogleCalendarError(response.status);
+      return z
+        .object({ id: z.literal(id), etag: z.string() })
+        .parse(await response.json());
+    },
+  };
+}
 
 const eventTime = z.object({
   dateTime: z.iso.datetime({ offset: true }).optional(),

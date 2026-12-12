@@ -11,6 +11,33 @@ import { createMcpRoutes } from '../src/mcp-routes.js';
 
 const ping = async () => 'PONG';
 
+it('requires a bearer token when the MCP resource is configured for OAuth', async () => {
+  const origin = 'https://mcp.example.test';
+  const issuer = 'https://issuer.example.test';
+  const mcp = createMcpRoutes({ origin, issuer, jwksUrl: issuer + '/keys' });
+  const app = request(
+    createApp({ mongo: ping, redis: ping }, origin, mcp.router),
+  );
+  try {
+    const path = '/.well-known/oauth-protected-resource/mcp/calendar';
+    const metadata = await app.get(path).expect(200);
+    expect(metadata.body).toMatchObject({
+      resource: origin + '/mcp/calendar',
+      authorization_servers: [issuer],
+      scopes_supported: ['mcp:calendar'],
+    });
+    await app
+      .post('/mcp/calendar')
+      .expect(401)
+      .expect(
+        'WWW-Authenticate',
+        `Bearer resource_metadata="${origin + path}", scope="mcp:calendar"`,
+      );
+  } finally {
+    await mcp.close();
+  }
+});
+
 it('serves both mock servers over the local Node HTTP mount', async () => {
   const mcp = createMcpRoutes();
   const server = createApp(
