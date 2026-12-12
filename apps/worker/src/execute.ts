@@ -50,6 +50,7 @@ export function createApprovalProcessor(
   resume: (runId: string, resolution: Resolution) => Promise<Resolution>,
   clock = () => new Date(),
   executeGoogle?: (item: Approval) => Promise<void>,
+  executeSocial?: (item: Approval) => Promise<void>,
 ) {
   const db = mongo.db();
   const approvals = db.collection<Approval>('approvals');
@@ -72,7 +73,9 @@ export function createApprovalProcessor(
   }>('googleApprovalDispatches');
 
   async function dispatch(item: Approval, now: Date) {
-    if (!executeGoogle) return false;
+    const execute =
+      item.action.provider === 'mastodon' ? executeSocial : executeGoogle;
+    if (!execute) return false;
     if (
       item.action.tool === 'send' &&
       checkEgress(item.action.content).outcome === 'deny'
@@ -92,12 +95,12 @@ export function createApprovalProcessor(
         existing?.state === 'started' &&
         now.getTime() - existing.startedAt.getTime() < 60_000
       )
-        throw new Error('Google approval is already being dispatched.');
+        throw new Error('Live approval is already being dispatched.');
       return existing?.state === 'confirmed';
     }
     let state: 'confirmed' | 'unconfirmed' = 'unconfirmed';
     try {
-      await executeGoogle(item);
+      await execute(item);
       state = 'confirmed';
     } catch {
       // A failed or interrupted response may follow a successful remote action.
@@ -125,8 +128,8 @@ export function createApprovalProcessor(
       throw new Error('Undo window is still open');
     }
     await resume(initial.runId, initial.status);
-    const googleResult =
-      initial.status === 'approved' && initial.action.provider === 'google'
+    const liveResult =
+      initial.status === 'approved' && initial.action.provider
         ? await dispatch(initial, now)
         : undefined;
     await executeOnce(mongo, id, now, async (session) => {
@@ -162,6 +165,10 @@ export function createApprovalProcessor(
         if (checkSocialEgress(item.action.content.text).outcome === 'deny') {
           final = 'failed';
           failureMessage = 'Egress blocked the social post.';
+        } else if (item.action.provider === 'mastodon') {
+          final = liveResult ? 'executed' : 'failed';
+          failureMessage =
+            'Mastodon did not confirm the post. Check the test account before requesting it again.';
         } else {
           await db
             .collection<{
@@ -185,7 +192,7 @@ export function createApprovalProcessor(
         item.status === 'approved' &&
         item.action.provider === 'google'
       ) {
-        final = googleResult ? 'executed' : 'failed';
+        final = liveResult ? 'executed' : 'failed';
         failureMessage =
           'Google did not confirm the action. Check Google before requesting it again.';
       } else if (item.status === 'approved' && item.action.tool === 'send') {

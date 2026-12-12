@@ -52,4 +52,4 @@ Inspector CLI verified tool discovery and a read call against both compiled stdi
 
 ## Step 12
 
-Added owner web research with guarded citations, MCP utilities, and mock social publishing through the approval queue. Live Brave search and public HTTPS page reads are separate private-instance opt-ins. Social publishing stays in the mock account.
+Added owner web research with guarded citations, MCP utilities, and social publishing through the approval queue. The mock account is the default. Dedicated followers-only Mastodon test posts, Brave search, and public HTTPS page reads have separate private-instance opt-ins.

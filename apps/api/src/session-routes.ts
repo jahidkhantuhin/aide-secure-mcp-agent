@@ -18,6 +18,7 @@ import type { createPublicSandboxLimits } from './public-sandbox.js';
 import { createSecurityLab } from './security-lab.js';
 import { createGoogleOwnerRoutes } from './google-owner-routes.js';
 import { createGoogleActions } from './google-actions.js';
+import { createSocialActions } from './social-actions.js';
 import { createResearch, searchQuery } from '@aide/mcp-research';
 import { rateLimit } from 'express-rate-limit';
 
@@ -226,6 +227,7 @@ export function createSessionRoutes(
         origin,
         async (req) => (await getOwner(req))?.user.id,
         createGoogleActions(db, config).preview,
+        createSocialActions(config).preview,
       ),
     );
   if (checkpointer)

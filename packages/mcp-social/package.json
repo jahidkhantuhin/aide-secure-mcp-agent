@@ -4,7 +4,10 @@
   "private": true,
   "author": "Jahid Khan Tuhin",
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./mastodon": "./src/mastodon.ts"
+  },
   "scripts": {
     "typecheck": "tsc",
     "test": "vitest run"

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { mastodonOrigin } from '@aide/mcp-social/mastodon';
 
 export const configSchema = z
   .object({
@@ -34,6 +35,13 @@ export const configSchema = z
     AIDE_SEARCH_PROVIDER: z.enum(['stub', 'brave']).default('stub'),
     AIDE_BRAVE_SEARCH_API_KEY: z.string().min(1).optional(),
     AIDE_LIVE_WEB_FETCH: z.enum(['true', 'false']).default('false'),
+    AIDE_MASTODON_TEST_ENABLED: z.enum(['true', 'false']).default('false'),
+    AIDE_MASTODON_TEST_ORIGIN: mastodonOrigin.optional(),
+    AIDE_MASTODON_TEST_ACCOUNT_ID: z
+      .string()
+      .regex(/^\d{1,40}$/)
+      .optional(),
+    AIDE_MASTODON_TEST_TOKEN: z.string().min(1).optional(),
     OLLAMA_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .default('http://127.0.0.1:11434/v1'),
@@ -72,6 +80,22 @@ export const configSchema = z
       .max(1000000)
       .default(10000),
   })
+  .refine(
+    (config) =>
+      config.AIDE_MASTODON_TEST_ENABLED !== 'true' ||
+      Boolean(
+        !config.SANDBOX_PUBLIC &&
+        config.AIDE_SESSION_SECRET &&
+        config.AIDE_MASTODON_TEST_ORIGIN &&
+        config.AIDE_MASTODON_TEST_ACCOUNT_ID &&
+        config.AIDE_MASTODON_TEST_TOKEN,
+      ),
+    {
+      path: ['AIDE_MASTODON_TEST_ENABLED'],
+      message:
+        'Live social requires owner auth, a private instance, and Mastodon test account credentials.',
+    },
+  )
   .refine(
     (config) =>
       (config.AIDE_SEARCH_PROVIDER !== 'brave' ||

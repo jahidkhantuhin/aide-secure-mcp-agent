@@ -16,7 +16,7 @@ export const actionSchema = z.discriminatedUnion('tool', [
   z.strictObject({
     tool: z.literal('publish_social'),
     content: socialDraftSchema,
-    provider: z.never().optional(),
+    provider: z.literal('mastodon').optional(),
   }),
   z.strictObject({
     tool: z.literal('send'),
@@ -32,6 +32,13 @@ export const actionSchema = z.discriminatedUnion('tool', [
 ]);
 export type Action = z.infer<typeof actionSchema>;
 export const approvalPreviewSchema = z.strictObject({
+  social: z
+    .strictObject({
+      origin: z.url(),
+      accountId: z.string(),
+      handle: z.string(),
+    })
+    .optional(),
   decision: decisionSchema,
   recipients: z.array(
     z.strictObject({ email: z.email(), external: z.boolean() }),

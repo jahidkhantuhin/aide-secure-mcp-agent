@@ -1,6 +1,36 @@
 import { expect, it, vi } from 'vitest';
-import { createResearch } from '../src/index.js';
+import { createBraveSearch, createResearch } from '../src/index.js';
 import { resolvePublicAddresses, sourceUrl } from '../src/public-page.js';
+
+it('authenticates a Brave search and uses the resulting guarded citation', async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json({
+      web: {
+        results: [
+          {
+            url: 'https://example.com/article',
+            title: 'Design',
+            description: 'Review on 2026-11-24',
+          },
+        ],
+      },
+    }),
+  );
+  const report = await createResearch({
+    provider: createBraveSearch('fixture-key', request),
+  }).search('design');
+  const [url, options] = request.mock.calls[0];
+  expect(String(url)).toBe(
+    'https://api.search.brave.com/res/v1/web/search?q=design&count=5&text_decorations=false',
+  );
+  expect(options).toMatchObject({
+    headers: { 'X-Subscription-Token': 'fixture-key' },
+    redirect: 'error',
+  });
+  expect(report.citations).toMatchObject([
+    { url: 'https://example.com/article', dates: ['2026-11-24'] },
+  ]);
+});
 
 it('blocks literal and private addresses and fails a mixed DNS answer closed', async () => {
   expect(() => sourceUrl('https://127.0.0.1/')).toThrow();
