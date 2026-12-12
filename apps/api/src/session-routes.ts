@@ -148,6 +148,29 @@ export function createSessionRoutes(
     }),
   );
   const policy = new PolicyRepository(db);
+  if (auth && config.AIDE_MORNING_BRIEF_ENABLED === 'true') {
+    const briefLimiter = rateLimit({
+      windowMs: 60_000,
+      limit: 20,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.get('/api/brief', briefLimiter, async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const owner = await getOwner(req);
+      if (!owner) {
+        res.sendStatus(401);
+        return;
+      }
+      const brief = await db
+        .collection<{ _id: string }>('morningBriefs')
+        .findOne(
+          { _id: owner.user.id },
+          { projection: { _id: 0, day: 1, conflicts: 1, proposals: 1 } },
+        );
+      res.json(brief);
+    });
+  }
   if (!config.SANDBOX_PUBLIC) {
     const research = createResearch(researchOptions);
     const limiter = rateLimit({

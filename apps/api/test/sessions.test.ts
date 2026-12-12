@@ -27,6 +27,7 @@ describe.skipIf(!uri)('MongoDB sessions', () => {
     MONGODB_URI: url.toString(),
     WEB_ORIGIN: origin,
     AIDE_SESSION_SECRET: secret,
+    AIDE_MORNING_BRIEF_ENABLED: 'true',
     SANDBOX_REQUESTS_PER_MINUTE: 8,
     SANDBOX_TOKEN_BUDGET: 10,
   });
@@ -79,6 +80,24 @@ describe.skipIf(!uri)('MongoDB sessions', () => {
     expect(cookie).toContain('aide_owner');
     const me = await app.get('/api/auth/me').set('Cookie', cookie).expect(200);
     expect(me.body).toMatchObject({ name: owner.name, email: owner.email });
+    await db
+      .collection<{ _id: string; day: string }>('morningBriefs')
+      .insertMany([
+        { _id: 'other-owner', day: '2026-11-23' },
+        { _id: me.body.id, day: '2026-11-24' },
+      ]);
+    await app.get('/api/brief').expect(401);
+    await app.get('/api/brief').set('Cookie', cookie).expect(200, {
+      day: '2026-11-24',
+    });
+    for (let remaining = 18; remaining > 0; remaining--) {
+      await app.get('/api/brief').set('Cookie', cookie).expect(200);
+    }
+    await app
+      .get('/api/brief')
+      .set('Cookie', cookie)
+      .expect('Retry-After', /^\d+$/)
+      .expect(429);
     await app
       .post('/api/auth/sign-out')
       .set('Origin', origin)

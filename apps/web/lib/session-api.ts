@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 export async function sessionRequest(
   path:
     | '/api/auth/me'
+    | '/api/brief'
     | '/api/google/gmail/status'
     | '/api/sandbox'
     | '/trust'

@@ -14,6 +14,7 @@ export const configSchema = z
       .url({ protocol: /^rediss?$/ })
       .default('redis://localhost:6389'),
     AIDE_SESSION_SECRET: z.string().min(32).optional(),
+    AIDE_MORNING_BRIEF_ENABLED: z.enum(['true', 'false']).default('false'),
     AIDE_UNDO_SECONDS: z.coerce.number().int().min(1).max(120).default(10),
     AIDE_LLM_PROVIDER: z.enum(['mock', 'gemini', 'ollama']).optional(),
     AIDE_MODEL: z.string().min(1).optional(),
