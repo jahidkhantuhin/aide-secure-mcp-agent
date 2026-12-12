@@ -17,6 +17,7 @@ import { listGuardActivity } from './guard-activity.js';
 import type { createPublicSandboxLimits } from './public-sandbox.js';
 import { createSecurityLab } from './security-lab.js';
 import { createGoogleOwnerRoutes } from './google-owner-routes.js';
+import { createGoogleActions } from './google-actions.js';
 
 export function createSessionRoutes(
   mongo: MongoClient,
@@ -98,7 +99,12 @@ export function createSessionRoutes(
         createGoogleOwnerRoutes(
           db,
           origin,
-          { clientId, clientSecret, key: Buffer.from(tokenKey, 'hex') },
+          {
+            clientId,
+            clientSecret,
+            key: Buffer.from(tokenKey, 'hex'),
+            writesEnabled: config.AIDE_GOOGLE_WRITES_ENABLED === 'true',
+          },
           async (req) => (await getOwner(req))?.user.id,
           service,
         ),
@@ -174,6 +180,7 @@ export function createSessionRoutes(
         config.AIDE_UNDO_SECONDS * 1000,
         origin,
         async (req) => (await getOwner(req))?.user.id,
+        createGoogleActions(db, config).preview,
       ),
     );
   if (checkpointer)

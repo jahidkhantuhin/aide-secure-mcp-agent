@@ -9,11 +9,16 @@ import {
 import { decisionSchema } from '@aide/shared/policy';
 
 export const actionSchema = z.discriminatedUnion('tool', [
-  z.strictObject({ tool: z.literal('send'), content: mailContentSchema }),
+  z.strictObject({
+    tool: z.literal('send'),
+    content: mailContentSchema,
+    provider: z.literal('google').optional(),
+  }),
   z.strictObject({
     tool: z.literal('apply_change'),
     eventId: mockId,
     when: timeRange,
+    provider: z.literal('google').optional(),
   }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
@@ -27,6 +32,12 @@ export const approvalPreviewSchema = z.strictObject({
   riskReason: z.string(),
   calendar: z
     .strictObject({ before: calendarEventSchema, after: calendarEventSchema })
+    .optional(),
+  google: z
+    .strictObject({
+      connection: z.string().length(64),
+      etag: z.string().optional(),
+    })
     .optional(),
 });
 export const approvalSchema = z.strictObject({

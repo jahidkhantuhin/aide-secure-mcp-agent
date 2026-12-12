@@ -124,6 +124,33 @@ export function createGoogleGmailClient(
           await call('messages/' + gmailId.parse(id) + '?format=raw', 'read'),
         );
     },
+    async metadata(id: string) {
+      const params = new URLSearchParams({ format: 'metadata' });
+      params.append('metadataHeaders', 'From');
+      params.append('metadataHeaders', 'Subject');
+      const message = z
+        .object({
+          id: gmailId,
+          threadId: gmailId,
+          payload: z.object({
+            headers: z
+              .array(z.object({ name: z.string(), value: z.string() }))
+              .default([]),
+          }),
+        })
+        .parse(
+          await call('messages/' + gmailId.parse(id) + '?' + params, 'read'),
+        );
+      const header = (name: string) =>
+        message.payload.headers.find((item) => item.name.toLowerCase() === name)
+          ?.value ?? '';
+      return {
+        id: message.id,
+        threadId: message.threadId,
+        from: header('from'),
+        subject: header('subject'),
+      };
+    },
     async createDraft(content: MailContent, reply?: Threading) {
       return z.object({ id: gmailId, message: messageRef }).parse(
         await call('drafts', 'draft', {

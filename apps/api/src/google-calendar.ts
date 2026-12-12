@@ -60,6 +60,50 @@ const eventTime = z.object({
   dateTime: z.iso.datetime({ offset: true }).optional(),
   date: z.iso.date().optional(),
 });
+
+export async function readGoogleEvent(
+  id: string,
+  token: string,
+  request: typeof fetch = fetch,
+) {
+  const eventId = z
+    .string()
+    .regex(/^[\w-]{1,1024}$/)
+    .parse(id);
+  const response = await request(
+    'https://www.googleapis.com/calendar/v3/calendars/primary/events/' +
+      encodeURIComponent(eventId),
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!response.ok) throw new GoogleCalendarError(response.status);
+  const item = z
+    .object({
+      id: z.literal(id),
+      etag: z.string(),
+      summary: z.string().default(''),
+      status: z.string().optional(),
+      start: eventTime,
+      end: eventTime,
+      sequence: z.int().nonnegative().default(0),
+    })
+    .parse(await response.json());
+  if (item.status === 'cancelled')
+    throw new Error('Calendar event is cancelled.');
+  return {
+    etag: item.etag,
+    event: calendarEventSchema.parse({
+      id,
+      title: item.summary,
+      start: item.start.dateTime,
+      end: item.end.dateTime,
+      revision: item.sequence,
+    }),
+  };
+}
 const eventPage = z.object({
   items: z
     .array(

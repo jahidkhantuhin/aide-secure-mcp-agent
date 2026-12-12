@@ -1,6 +1,6 @@
 # Google Calendar read-only setup
 
-This owner-only integration reads timed events from the primary Calendar. The Assistant, approval worker, and MCP development endpoints still use mock records.
+The owner integration reads timed events from the primary Calendar. Live writes and Google-backed MCP reads have separate opt-ins.
 
 1. Create a Google Cloud project and enable the Google Calendar API.
 2. In **Google Auth Platform**, configure **Branding**, set **Audience** to **External** and **Testing**, and add your Google account under **Test users**.
@@ -19,7 +19,11 @@ Run `pnpm google:check` to print the redirect URI and requested scope and check 
 
 ## Provider status
 
-The Calendar write adapter sends an ETag-based conditional update. The Gmail adapter supports search, raw message reads, plain-text MIME drafts, and sending. The workspace approval flow currently uses mock writes. The Gmail smoke command runs separately with explicit operator flags for creating a draft or sending to the connected mailbox.
+To enable live actions on the Approvals page, set `AIDE_GOOGLE_WRITES_ENABLED=true` alongside the provider flags and restart the API, worker, and web app. For real Calendar moves, add `https://www.googleapis.com/auth/calendar.events.owned` in Google Auth Platform and reconnect Calendar. Timed events in the primary calendar can be previewed by ID, available from the Calendar read endpoint. Select the real Google action explicitly when requesting an approval.
+
+Approve the preview and wait for the undo window to pass. The worker uses the reviewed ETag for Calendar moves and checks mail egress before a Gmail send. If a result is uncertain, review Calendar or Gmail directly before requesting the action again. Aide does not retry the remote write automatically.
+
+The Gmail smoke command runs separately with explicit operator flags for creating a draft or sending to the connected mailbox.
 
 Gmail read access uses the restricted `gmail.readonly` scope. Draft management uses the restricted `gmail.compose` scope, which also grants send access at Google. Direct sends can use the narrower, sensitive `gmail.send` scope. [Gmail scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes)
 

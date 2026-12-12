@@ -4,6 +4,9 @@
   "private": true,
   "author": "Jahid Khan Tuhin",
   "type": "module",
+  "exports": {
+    "./google-actions": "./src/google-actions.ts"
+  },
   "scripts": {
     "dev": "node --watch --watch-preserve-output --env-file-if-exists=../../.env --import tsx src/server.ts",
     "typecheck": "tsc",
@@ -23,6 +26,7 @@
     "@better-auth/mongo-adapter": "^1.7.27",
     "@langchain/langgraph-checkpoint-mongodb": "^1.5.2",
     "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "better-auth": "^1.7.27",
     "bullmq": "^6.7.8",
     "cors": "^2.8.5",

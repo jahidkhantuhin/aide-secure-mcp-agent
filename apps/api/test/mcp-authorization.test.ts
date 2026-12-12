@@ -20,6 +20,14 @@ it('binds signed tokens to the configured issuer, resource and scope', async () 
       .setExpirationTime('2m')
       .sign(privateKey);
   expect(
+    await verify(
+      await mint('mcp:calendar'),
+      resource,
+      'mcp:calendar',
+      'different-owner',
+    ),
+  ).toBe('invalid_token');
+  expect(
     await verify(await mint('mcp:calendar'), resource, 'mcp:calendar'),
   ).toBe('allowed');
   expect(await verify(await mint('mcp:mail'), resource, 'mcp:calendar')).toBe(

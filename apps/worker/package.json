@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aide/api": "workspace:*",
     "@aide/agent": "workspace:*",
     "@aide/mock-world": "workspace:*",
     "@aide/shared": "workspace:*",

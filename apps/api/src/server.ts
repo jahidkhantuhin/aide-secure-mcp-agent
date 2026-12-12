@@ -7,6 +7,8 @@ import { createSessionRoutes } from './session-routes.js';
 import { createApp } from './app.js';
 import { configSchema } from './config.js';
 import { createMcpRoutes } from './mcp-routes.js';
+import { createGoogleMcpHandlers } from './google-mcp.js';
+import { createGoogleActions } from './google-actions.js';
 import { createPublicSandboxLimits } from './public-sandbox.js';
 
 const config = configSchema.parse(process.env);
@@ -46,6 +48,15 @@ const mcp = config.SANDBOX_PUBLIC
   : createMcpRoutes(
       issuer && jwksUrl && mcpOrigin
         ? { issuer, jwksUrl, origin: mcpOrigin }
+        : undefined,
+      issuer && jwksUrl && mcpOrigin && config.AIDE_MCP_GOOGLE_SUBJECT
+        ? {
+            subject: config.AIDE_MCP_GOOGLE_SUBJECT,
+            handlers: createGoogleMcpHandlers(
+              mongo.db(),
+              createGoogleActions(mongo.db(), config),
+            ),
+          }
         : undefined,
     );
 const publicLimits = config.SANDBOX_PUBLIC

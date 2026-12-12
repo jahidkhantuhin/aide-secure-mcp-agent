@@ -12,9 +12,10 @@ import {
 const field =
   'w-full rounded border border-neutral-600 bg-neutral-900 px-3 py-2';
 
-function draftFrom(form: FormData): Action {
+function draftFrom(form: FormData, provider?: 'google'): Action {
   return {
     tool: 'send',
+    provider,
     content: {
       to: String(form.get('to')).trim(),
       subject: String(form.get('subject')).trim(),
@@ -66,10 +67,18 @@ function MailFields({
   );
 }
 
-export function ApprovalBoard() {
+export function ApprovalBoard({
+  googleCalendar,
+  gmail,
+}: {
+  googleCalendar: boolean;
+  gmail: boolean;
+}) {
   const [rows, setRows] = useState<ApprovalView[]>([]);
   const [now, setNow] = useState(0);
-  const [kind, setKind] = useState<'send' | 'apply_change'>('send');
+  const [kind, setKind] = useState<
+    'send' | 'apply_change' | 'gmail' | 'google-calendar'
+  >('send');
   const [editing, setEditing] = useState<string>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -132,8 +141,8 @@ export function ApprovalBoard() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    if (kind === 'send') {
-      void post('', draftFrom(data));
+    if (kind === 'send' || kind === 'gmail') {
+      void post('', draftFrom(data, kind === 'gmail' ? 'google' : undefined));
       return;
     }
     const start = new Date(String(data.get('start')));
@@ -144,6 +153,7 @@ export function ApprovalBoard() {
     }
     void post('', {
       tool: 'apply_change',
+      provider: kind === 'google-calendar' ? 'google' : undefined,
       eventId: data.get('eventId'),
       when: { start: start.toISOString(), end: end.toISOString() },
     });
@@ -158,7 +168,7 @@ export function ApprovalBoard() {
       )}
       <section aria-labelledby="new-approval">
         <h2 id="new-approval" className="text-xl font-semibold">
-          Request approval for a mock action
+          Request approval
         </h2>
         <form
           method="post"
@@ -174,18 +184,33 @@ export function ApprovalBoard() {
             >
               <option value="send">Send mock mail</option>
               <option value="apply_change">Move a mock calendar event</option>
+              {gmail && <option value="gmail">Send real Gmail</option>}
+              {googleCalendar && (
+                <option value="google-calendar">
+                  Move a real Google Calendar event
+                </option>
+              )}
             </select>
           </label>
-          {kind === 'send' ? (
+          {kind === 'send' || kind === 'gmail' ? (
             <MailFields />
           ) : (
             <>
               <label className="grid gap-1">
                 Event
-                <select className={field} name="eventId">
-                  <option value="design-review">Design review</option>
-                  <option value="project-sync">Project sync</option>
-                </select>
+                {kind === 'google-calendar' ? (
+                  <input
+                    className={field}
+                    name="eventId"
+                    required
+                    placeholder="Google Calendar event ID"
+                  />
+                ) : (
+                  <select className={field} name="eventId">
+                    <option value="design-review">Design review</option>
+                    <option value="project-sync">Project sync</option>
+                  </select>
+                )}
               </label>
               <label className="grid gap-1">
                 New start (local time)
@@ -274,6 +299,7 @@ export function ApprovalBoard() {
                 </dl>
               )}
               <p className="text-sm text-neutral-300">
+                {action.provider === 'google' ? 'Live Google action. ' : ''}
                 Risk: {preview.risk}. {preview.riskReason}
               </p>
               <p className="text-sm text-neutral-300">
@@ -332,7 +358,10 @@ export function ApprovalBoard() {
                       event.preventDefault();
                       void post('/' + row._id + '/edit', {
                         version: row.version,
-                        action: draftFrom(new FormData(event.currentTarget)),
+                        action: draftFrom(
+                          new FormData(event.currentTarget),
+                          action.provider,
+                        ),
                       });
                     }}
                   >

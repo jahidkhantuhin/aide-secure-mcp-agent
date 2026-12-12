@@ -8,6 +8,7 @@ import { MongoClient } from 'mongodb';
 import { MongoClient as CheckpointClient } from 'mongodb-checkpoint';
 import { z } from 'zod';
 import { createApprovalProcessor } from './execute.js';
+import { makeGoogleWorkerExecutor } from '@aide/api/google-actions';
 
 const config = z
   .object({
@@ -36,7 +37,12 @@ const name = approvalQueueName(mongo.db().databaseName);
 const queue = new Queue<{ id: string }>(name, {
   connection,
 });
-const execute = createApprovalProcessor(mongo, graph.resume);
+const execute = createApprovalProcessor(
+  mongo,
+  graph.resume,
+  undefined,
+  makeGoogleWorkerExecutor(mongo.db(), process.env),
+);
 const worker = new Worker<{ id: string }>(name, (job) => execute(job.data.id), {
   connection,
 });

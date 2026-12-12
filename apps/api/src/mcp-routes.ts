@@ -11,13 +11,21 @@ import {
   createMcpAuthorization,
   type McpAuthorization,
 } from './mcp-authorization.js';
+import type { createGoogleMcpHandlers } from './google-mcp.js';
 
-export function createMcpRoutes(settings?: McpAuthorization) {
+export function createMcpRoutes(
+  settings?: McpAuthorization,
+  google?: {
+    subject: string;
+    handlers: ReturnType<typeof createGoogleMcpHandlers>;
+  },
+) {
   const router = Router();
   const provider = new MockProvider(seedWorld('local-mcp'));
   const handlers = {
     '/mcp/calendar': createCalendarHandler(provider),
     '/mcp/mail': createMailHandler(provider),
+    ...(settings && google?.handlers),
   };
   const validateHost = localhostHostValidation();
   const validateOrigin = localhostOriginValidation();
@@ -25,7 +33,10 @@ export function createMcpRoutes(settings?: McpAuthorization) {
 
   for (const [path, handler] of Object.entries(handlers)) {
     const serve = toNodeHandler(handler, { maxRequestBodySize: 32 * 1024 });
-    const resource = authorization?.(path);
+    const resource = authorization?.(
+      path,
+      path.startsWith('/mcp/google/') ? google?.subject : undefined,
+    );
     if (resource) {
       router.get(resource.metadataPath, (req, res) => {
         if (!validateHost(req, res) || !validateOrigin(req, res)) return;

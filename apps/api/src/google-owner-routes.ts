@@ -4,6 +4,8 @@ import { timeRange } from '@aide/shared/mock-world';
 import { createGoogleGmailClient, gmailScopes } from './google-gmail.js';
 import {
   createGoogleCalendarReader,
+  calendarReadScope,
+  calendarWriteScope,
   GoogleCalendarError,
 } from './google-calendar.js';
 import {
@@ -15,7 +17,12 @@ import {
 export function createGoogleOwnerRoutes(
   db: Db,
   origin: string,
-  settings: { clientId: string; clientSecret: string; key: Buffer },
+  settings: {
+    clientId: string;
+    clientSecret: string;
+    key: Buffer;
+    writesEnabled?: boolean;
+  },
   owner: (req: Request) => Promise<string | undefined>,
   service: 'calendar' | 'gmail' = 'calendar',
   request: typeof fetch = fetch,
@@ -23,7 +30,12 @@ export function createGoogleOwnerRoutes(
   const oauth = {
     ...settings,
     redirectUri: origin + '/api/google/' + service + '/callback',
-    scopes: service === 'gmail' ? gmailScopes : undefined,
+    scopes:
+      service === 'gmail'
+        ? gmailScopes
+        : settings.writesEnabled
+          ? [calendarReadScope, calendarWriteScope]
+          : undefined,
   };
   const vault = createGoogleTokenVault(settings.key);
   const attempts = db.collection<{

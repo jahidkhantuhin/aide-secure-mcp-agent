@@ -19,6 +19,7 @@ export const configSchema = z
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
     AIDE_GOOGLE_CALENDAR_ENABLED: z.enum(['true', 'false']).default('false'),
     AIDE_GOOGLE_GMAIL_ENABLED: z.enum(['true', 'false']).default('false'),
+    AIDE_GOOGLE_WRITES_ENABLED: z.enum(['true', 'false']).default('false'),
     AIDE_GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
     AIDE_GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
     AIDE_GOOGLE_TOKEN_KEY: z
@@ -28,6 +29,7 @@ export const configSchema = z
     AIDE_MCP_ISSUER: z.url({ protocol: /^https$/ }).optional(),
     AIDE_MCP_JWKS_URL: z.url({ protocol: /^https$/ }).optional(),
     AIDE_MCP_ORIGIN: z.url({ protocol: /^https$/ }).optional(),
+    AIDE_MCP_GOOGLE_SUBJECT: z.string().min(1).max(255).optional(),
     OLLAMA_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .default('http://127.0.0.1:11434/v1'),

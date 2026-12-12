@@ -10,11 +10,17 @@ export function createMcpTokenVerifier(
   issuer: string,
   keys: Parameters<typeof jwtVerify>[1],
 ) {
-  return async (token: string, resource: string, scope: string) => {
+  return async (
+    token: string,
+    resource: string,
+    scope: string,
+    subject?: string,
+  ) => {
     try {
       const { payload } = await jwtVerify(token, keys, {
         issuer,
         audience: resource,
+        subject,
         algorithms: ['RS256'],
         requiredClaims: ['exp', 'iat', 'sub'],
       });
@@ -33,7 +39,7 @@ export function createMcpAuthorization(settings: McpAuthorization) {
     timeoutDuration: 3000,
   });
   const verify = createMcpTokenVerifier(settings.issuer, keys);
-  return (path: string) => {
+  return (path: string, subject?: string) => {
     const resource = new URL(path, settings.origin).href;
     const metadataPath = '/.well-known/oauth-protected-resource' + path;
     const metadataUrl = new URL(metadataPath, settings.origin).href;
@@ -49,7 +55,7 @@ export function createMcpAuthorization(settings: McpAuthorization) {
       async authorize(header: string | undefined) {
         const token = header?.match(/^Bearer ([A-Za-z0-9._~-]+)$/i)?.[1];
         const outcome = token
-          ? await verify(token, resource, scope)
+          ? await verify(token, resource, scope, subject)
           : 'missing';
         if (outcome === 'allowed') return null;
         const error = outcome === 'missing' ? '' : `, error="${outcome}"`;

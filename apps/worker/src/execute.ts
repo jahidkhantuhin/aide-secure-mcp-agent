@@ -6,7 +6,11 @@ import {
 import { approvalRunEvent, type Run, type RunEvent } from '@aide/shared/domain';
 import { seedWorld } from '@aide/mock-world';
 import { calendarEventSchema } from '@aide/shared/mock-world';
-import type { ClientSession, MongoClient } from 'mongodb';
+import {
+  MongoServerError,
+  type ClientSession,
+  type MongoClient,
+} from 'mongodb';
 import { checkEgress } from '@aide/guard/egress';
 
 export async function executeOnce(
@@ -45,6 +49,7 @@ export function createApprovalProcessor(
   mongo: MongoClient,
   resume: (runId: string, resolution: Resolution) => Promise<Resolution>,
   clock = () => new Date(),
+  executeGoogle?: (item: Approval) => Promise<void>,
 ) {
   const db = mongo.db();
   const approvals = db.collection<Approval>('approvals');
@@ -60,6 +65,47 @@ export function createApprovalProcessor(
     content: unknown;
     sentAt: Date;
   }>('mockOutbox');
+  const dispatches = db.collection<{
+    _id: string;
+    startedAt: Date;
+    state: 'started' | 'confirmed' | 'unconfirmed';
+  }>('googleApprovalDispatches');
+
+  async function dispatch(item: Approval, now: Date) {
+    if (!executeGoogle) return false;
+    if (
+      item.action.tool === 'send' &&
+      checkEgress(item.action.content).outcome === 'deny'
+    )
+      return false;
+    try {
+      await dispatches.insertOne({
+        _id: item._id,
+        startedAt: now,
+        state: 'started',
+      });
+    } catch (error) {
+      if (!(error instanceof MongoServerError) || error.code !== 11000)
+        throw error;
+      const existing = await dispatches.findOne({ _id: item._id });
+      if (
+        existing?.state === 'started' &&
+        now.getTime() - existing.startedAt.getTime() < 60_000
+      )
+        throw new Error('Google approval is already being dispatched.');
+      return existing?.state === 'confirmed';
+    }
+    let state: 'confirmed' | 'unconfirmed' = 'unconfirmed';
+    try {
+      await executeGoogle(item);
+      state = 'confirmed';
+    } catch {
+      // A failed or interrupted response may follow a successful remote action.
+      // Never retry the remote operation automatically.
+    }
+    await dispatches.updateOne({ _id: item._id }, { $set: { state } });
+    return state === 'confirmed';
+  }
 
   return async (id: string) => {
     const candidate = await approvals.findOne({ _id: id });
@@ -79,6 +125,10 @@ export function createApprovalProcessor(
       throw new Error('Undo window is still open');
     }
     await resume(initial.runId, initial.status);
+    const googleResult =
+      initial.status === 'approved' && initial.action.provider === 'google'
+        ? await dispatch(initial, now)
+        : undefined;
     await executeOnce(mongo, id, now, async (session) => {
       const row = await approvals.findOne({ _id: id }, { session });
       if (!row || row.processedAt || row.status !== initial.status)
@@ -105,6 +155,13 @@ export function createApprovalProcessor(
           },
           { session },
         );
+      } else if (
+        item.status === 'approved' &&
+        item.action.provider === 'google'
+      ) {
+        final = googleResult ? 'executed' : 'failed';
+        failureMessage =
+          'Google did not confirm the action. Check Google before requesting it again.';
       } else if (item.status === 'approved' && item.action.tool === 'send') {
         await outbox.insertOne(
           {
