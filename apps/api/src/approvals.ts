@@ -19,7 +19,7 @@ import { Router, type Request } from 'express';
 import type { MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { PolicyRepository } from './policy-repository.js';
-import { checkEgress } from '@aide/guard/egress';
+import { checkEgress, checkSocialEgress } from '@aide/guard/egress';
 import { recordGuard } from './guard-activity.js';
 import type { createGoogleActions } from './google-actions.js';
 
@@ -47,7 +47,12 @@ export function createApprovalsRouter(
       new Date(),
       runId,
     );
-    const egress = action.tool === 'send' ? checkEgress(action.content) : null;
+    const egress =
+      action.tool === 'send'
+        ? checkEgress(action.content)
+        : action.tool === 'publish_social'
+          ? checkSocialEgress(action.content.text)
+          : null;
     if (egress && egress.outcome !== 'allow')
       await recordGuard(
         db,
@@ -103,16 +108,22 @@ export function createApprovalsRouter(
       decision,
       recipients,
       risk: high ? ('high' as const) : ('moderate' as const),
-      reversibility: live
-        ? 'Undo before Aide sends the approved action to Google.'
-        : action.tool === 'send'
-          ? 'Undo before the send reaches the mock outbox.'
-          : 'Undo before the move. The original event is retained.',
-      riskReason: high
-        ? 'An external recipient could receive the contents.'
-        : action.tool === 'send'
-          ? 'The recipient could receive incorrect information.'
-          : 'Moving the meeting could create a scheduling conflict.',
+      reversibility:
+        action.tool === 'publish_social'
+          ? 'Undo before the post appears in the mock account.'
+          : live
+            ? 'Undo before Aide sends the approved action to Google.'
+            : action.tool === 'send'
+              ? 'Undo before the send reaches the mock outbox.'
+              : 'Undo before the move. The original event is retained.',
+      riskReason:
+        action.tool === 'publish_social'
+          ? 'Review the wording before it appears on the mock account.'
+          : high
+            ? 'An external recipient could receive the contents.'
+            : action.tool === 'send'
+              ? 'The recipient could receive incorrect information.'
+              : 'Moving the meeting could create a scheduling conflict.',
       ...(google && {
         google: { connection: google.connection, etag: google.etag },
       }),

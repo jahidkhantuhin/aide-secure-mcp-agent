@@ -7,6 +7,14 @@ import type { MailContent } from '@aide/shared/mock-world';
 
 const allowedOrigins = new Set(['https://example.test']);
 
+export function checkSocialEgress(text: string): PolicyDecision {
+  return checkEgress({
+    to: teamRecipients[0],
+    subject: 'Social post',
+    body: text,
+  });
+}
+
 export function checkEgress(
   content: MailContent,
   sensitivity: PolicyInput['sensitivity'] = 'internal',

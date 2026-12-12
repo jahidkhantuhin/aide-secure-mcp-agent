@@ -77,7 +77,7 @@ export function ApprovalBoard({
   const [rows, setRows] = useState<ApprovalView[]>([]);
   const [now, setNow] = useState(0);
   const [kind, setKind] = useState<
-    'send' | 'apply_change' | 'gmail' | 'google-calendar'
+    'send' | 'apply_change' | 'gmail' | 'google-calendar' | 'social'
   >('send');
   const [editing, setEditing] = useState<string>();
   const [error, setError] = useState('');
@@ -141,6 +141,13 @@ export function ApprovalBoard({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    if (kind === 'social') {
+      void post('', {
+        tool: 'publish_social',
+        content: { text: String(data.get('text') ?? '') },
+      });
+      return;
+    }
     if (kind === 'send' || kind === 'gmail') {
       void post('', draftFrom(data, kind === 'gmail' ? 'google' : undefined));
       return;
@@ -184,6 +191,7 @@ export function ApprovalBoard({
             >
               <option value="send">Send mock mail</option>
               <option value="apply_change">Move a mock calendar event</option>
+              <option value="social">Publish to the mock social account</option>
               {gmail && <option value="gmail">Send real Gmail</option>}
               {googleCalendar && (
                 <option value="google-calendar">
@@ -194,6 +202,16 @@ export function ApprovalBoard({
           </label>
           {kind === 'send' || kind === 'gmail' ? (
             <MailFields />
+          ) : kind === 'social' ? (
+            <label className="grid gap-1">
+              Post text
+              <textarea
+                className={field}
+                name="text"
+                maxLength={280}
+                required
+              />
+            </label>
           ) : (
             <>
               <label className="grid gap-1">
@@ -256,7 +274,9 @@ export function ApprovalBoard({
                 <h3 className="text-lg font-semibold">
                   {action.tool === 'send'
                     ? action.content.subject
-                    : preview.calendar?.before.title}
+                    : action.tool === 'publish_social'
+                      ? 'Mock social post'
+                      : preview.calendar?.before.title}
                 </h3>
                 <span className="capitalize" role="status">
                   {row.status}
@@ -297,6 +317,11 @@ export function ApprovalBoard({
                     </dd>
                   </div>
                 </dl>
+              )}
+              {action.tool === 'publish_social' && (
+                <p className="whitespace-pre-wrap rounded bg-[#111715] p-3">
+                  {action.content.text}
+                </p>
               )}
               <p className="text-sm text-neutral-300">
                 {action.provider === 'google' ? 'Live Google action. ' : ''}

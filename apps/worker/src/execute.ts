@@ -11,7 +11,7 @@ import {
   type ClientSession,
   type MongoClient,
 } from 'mongodb';
-import { checkEgress } from '@aide/guard/egress';
+import { checkEgress, checkSocialEgress } from '@aide/guard/egress';
 
 export async function executeOnce(
   mongo: MongoClient,
@@ -155,6 +155,32 @@ export function createApprovalProcessor(
           },
           { session },
         );
+      } else if (
+        item.status === 'approved' &&
+        item.action.tool === 'publish_social'
+      ) {
+        if (checkSocialEgress(item.action.content.text).outcome === 'deny') {
+          final = 'failed';
+          failureMessage = 'Egress blocked the social post.';
+        } else {
+          await db
+            .collection<{
+              _id: string;
+              ownerId: string;
+              text: string;
+              publishedAt: Date;
+            }>('mockSocialPosts')
+            .insertOne(
+              {
+                _id: id,
+                ownerId: item.ownerId,
+                text: item.action.content.text,
+                publishedAt: now,
+              },
+              { session },
+            );
+          final = 'executed';
+        }
       } else if (
         item.status === 'approved' &&
         item.action.provider === 'google'

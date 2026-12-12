@@ -180,4 +180,25 @@ describe.skipIf(!uri || !redisUrl)('approval job', () => {
         .findOne({ layer: 'egress', outcome: 'blocked' }),
     ).toBeTruthy();
   });
+
+  it('publishes an approved social post once and leaves undone social posts unpublished', async () => {
+    const action = {
+      tool: 'publish_social' as const,
+      content: { text: 'Demo update.' },
+    };
+    const accepted = await insert('approved', new Date(0));
+    const undone = await insert('undone', new Date(0));
+    await approval.updateMany(
+      { _id: { $in: [accepted, undone] } },
+      { $set: { action } },
+    );
+    await run(accepted);
+    await run(accepted);
+    await run(undone);
+    expect(
+      await db.collection('mockSocialPosts').find({}).toArray(),
+    ).toMatchObject([
+      { _id: accepted, ownerId: 'owner', text: action.content.text },
+    ]);
+  });
 });

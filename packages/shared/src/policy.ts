@@ -9,6 +9,12 @@ export const toolTiers = {
   read: 'read',
   create_draft: 'draft',
   send: 'act',
+  publish_social: 'act',
+  web_search: 'read',
+  fetch_page: 'read',
+  calculate: 'read',
+  convert_length: 'read',
+  convert_timezone: 'read',
 } as const;
 export const toolNameSchema = z.enum([
   'list_events',
@@ -19,6 +25,12 @@ export const toolNameSchema = z.enum([
   'read',
   'create_draft',
   'send',
+  'publish_social',
+  'web_search',
+  'fetch_page',
+  'calculate',
+  'convert_length',
+  'convert_timezone',
 ]);
 export const trustModeSchema = z.enum([
   'read_only',

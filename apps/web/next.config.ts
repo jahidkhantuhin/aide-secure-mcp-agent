@@ -22,6 +22,7 @@ const config: NextConfig = {
       { source: '/api/trust/:path*', destination: apiOrigin + '/trust/:path*' },
       { source: '/api/tasks/:path*', destination: apiOrigin + '/tasks/:path*' },
       { source: '/api/health', destination: apiOrigin + '/health' },
+      { source: '/api/research', destination: apiOrigin + '/api/research' },
       {
         source: '/api/auth/:path*',
         destination: apiOrigin + '/api/auth/:path*',

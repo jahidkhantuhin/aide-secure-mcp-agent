@@ -8,7 +8,16 @@ import {
 } from '@aide/shared/mock-world';
 import { decisionSchema } from '@aide/shared/policy';
 
+export const socialDraftSchema = z.strictObject({
+  text: z.string().trim().min(1).max(280),
+});
+
 export const actionSchema = z.discriminatedUnion('tool', [
+  z.strictObject({
+    tool: z.literal('publish_social'),
+    content: socialDraftSchema,
+    provider: z.never().optional(),
+  }),
   z.strictObject({
     tool: z.literal('send'),
     content: mailContentSchema,

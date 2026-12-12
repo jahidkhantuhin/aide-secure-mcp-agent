@@ -31,6 +31,9 @@ export const configSchema = z
     AIDE_MCP_ORIGIN: z.url({ protocol: /^https$/ }).optional(),
     AIDE_MCP_GOOGLE_SUBJECT: z.string().min(1).max(255).optional(),
     AIDE_MCP_APPROVALS_SUBJECT: z.string().min(1).max(255).optional(),
+    AIDE_SEARCH_PROVIDER: z.enum(['stub', 'brave']).default('stub'),
+    AIDE_BRAVE_SEARCH_API_KEY: z.string().min(1).optional(),
+    AIDE_LIVE_WEB_FETCH: z.enum(['true', 'false']).default('false'),
     OLLAMA_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .default('http://127.0.0.1:11434/v1'),
@@ -69,6 +72,19 @@ export const configSchema = z
       .max(1000000)
       .default(10000),
   })
+  .refine(
+    (config) =>
+      (config.AIDE_SEARCH_PROVIDER !== 'brave' ||
+        Boolean(config.AIDE_BRAVE_SEARCH_API_KEY)) &&
+      (!config.SANDBOX_PUBLIC ||
+        (config.AIDE_SEARCH_PROVIDER === 'stub' &&
+          config.AIDE_LIVE_WEB_FETCH === 'false')),
+    {
+      path: ['AIDE_SEARCH_PROVIDER'],
+      message:
+        'Live research requires a private instance and Brave requires an API key.',
+    },
+  )
   .refine(
     (config) =>
       !config.SANDBOX_PUBLIC ||

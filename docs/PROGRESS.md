@@ -49,3 +49,7 @@ Added Gmail consent and reconnect, Calendar and Gmail smoke checks, live writes 
 Added an owner-scoped MCP approval preview with an Apps resource, text fallback, and stateless form elicitation. Added build and pack scripts for the MCP servers. Client compatibility is tested with the MCP TypeScript SDK.
 
 Inspector CLI verified tool discovery and a read call against both compiled stdio servers. Playwright verified the approval iframe handshake and plain-text rendering. All three npm tarballs were built and inspected locally. A manual Claude Desktop connector run remains unverified.
+
+## Step 12
+
+Added owner web research with guarded citations, MCP utilities, and mock social publishing through the approval queue. Live Brave search and public HTTPS page reads are separate private-instance opt-ins. Social publishing stays in the mock account.
