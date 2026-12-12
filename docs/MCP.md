@@ -7,7 +7,7 @@ Aide uses MCP `2026-07-28` over Streamable HTTP with `@modelcontextprotocol/serv
 | `/mcp/calendar` | `list_events`, `find_free_time` | `propose_change` | `apply_change` |
 | `/mcp/mail`     | `search`, `read`                | `create_draft`   | `send`         |
 
-Calendar moves carry an event ID and expected revision. The mail preview returns a draft ID and its contents, both of which are passed to `send`. The sent item is recorded in the mock outbox. Tool annotations describe behavior for clients. Aide's approval gate is added in a later step.
+Calendar moves carry an event ID and expected revision. The mail preview returns a draft ID and its contents, both of which are passed to `send`. The sent item is recorded in the connector's mock outbox. Tool annotations describe behavior for clients. Use the browser Approvals workflow to demonstrate Aide's owner approval gate.
 
 ## MCP Inspector
 

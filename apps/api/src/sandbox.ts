@@ -1,7 +1,29 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { Router, type Request } from 'express';
+import { Router, json, type Request } from 'express';
 import { sandboxViewSchema, type SandboxSession } from '@aide/shared/domain';
 import type { SandboxRepository } from './sandbox-repository.js';
+import { heroFixture, heroViewSchema } from '@aide/shared/demo';
+import { checkEgress } from '@aide/guard/egress';
+import { evaluatePolicy } from '@aide/guard/policy';
+import { rateLimit } from 'express-rate-limit';
+import { z } from 'zod';
+
+const heroCommand = z.strictObject({
+  command: z.enum(['preview', 'approve', 'undo']),
+});
+
+function heroView(session: SandboxSession) {
+  const state = session.hero;
+  return heroViewSchema.parse(
+    state?.status === 'approved'
+      ? {
+          status: 'approved',
+          undoUntil: state.undoUntil.toISOString(),
+          remainingMs: Math.max(0, state.undoUntil.getTime() - Date.now()),
+        }
+      : { status: state?.status ?? 'ready' },
+  );
+}
 
 export function createSandboxRouter(
   repository: SandboxRepository,
@@ -11,6 +33,7 @@ export function createSandboxRouter(
     ttlSeconds: number;
     requestLimit: number;
     tokenBudget: number;
+    undoMs: number;
   },
 ) {
   const router = Router();
@@ -78,6 +101,91 @@ export function createSandboxRouter(
     }
     res.status(401).json({ error: 'Sandbox session expired or missing' });
   });
+  const heroLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+  });
+  async function useHeroSession(req: Request, now: Date) {
+    const id = sessionId(req);
+    if (!id) return 401;
+    const session = await repository.consume(id, now, settings.requestLimit);
+    return session ?? ((await repository.read(id, now)) ? 429 : 401);
+  }
+  router.get('/hero', heroLimiter, async (req, res) => {
+    const session = await useHeroSession(req, new Date());
+    if (typeof session === 'number') res.sendStatus(session);
+    else res.json(heroView(session));
+  });
+  router.post(
+    '/hero',
+    heroLimiter,
+    json({ limit: '1kb' }),
+    async (req, res) => {
+      if (req.get('Origin') !== settings.origin) {
+        res.sendStatus(403);
+        return;
+      }
+      const parsed = heroCommand.safeParse(req.body);
+      if (!parsed.success) {
+        res.sendStatus(400);
+        return;
+      }
+      const now = new Date();
+      const session = await useHeroSession(req, now);
+      if (typeof session === 'number') {
+        res.sendStatus(session);
+        return;
+      }
+      const { command } = parsed.data;
+      if (command !== 'undo') {
+        const recipients = [...heroFixture.recipients];
+        const move = evaluatePolicy(
+          { tool: 'apply_change', recipients: [], sensitivity: 'internal' },
+          {},
+          [],
+          now,
+        );
+        const send = evaluatePolicy(
+          { tool: 'send', recipients, sensitivity: 'internal' },
+          {},
+          [],
+          now,
+        );
+        const contentAllowed = recipients.every(
+          (to) =>
+            checkEgress({
+              to,
+              subject: heroFixture.subject,
+              body: heroFixture.body,
+            }).outcome === 'allow',
+        );
+        if (
+          move.outcome !== 'require_approval' ||
+          send.outcome !== 'require_approval' ||
+          !contentAllowed
+        ) {
+          res.sendStatus(403);
+          return;
+        }
+      }
+      if (
+        !(await repository.transitionHero(
+          session._id,
+          command,
+          now,
+          settings.undoMs,
+        ))
+      ) {
+        res.sendStatus(409);
+        return;
+      }
+      const updated = await repository.read(session._id, now);
+      if (!updated) res.sendStatus(401);
+      else res.json(heroView(updated));
+    },
+  );
   return router;
 }
 export function sandboxCookie(origin: string, secret: string) {

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { sandboxViewSchema } from '@aide/shared/domain';
 import { sessionRequest } from '@/lib/session-api';
 import { Assistant } from '../assistant';
+import { HeroDemo } from './hero-demo';
 
 export default async function DemoPage() {
   const response = await sessionRequest('/api/sandbox');
@@ -45,6 +46,7 @@ export default async function DemoPage() {
           <dd>{tokensRemaining}</dd>
         </div>
       </dl>
+      <HeroDemo />
       <Assistant scope="sandbox" />
     </main>
   );

@@ -3,6 +3,7 @@ import { mockWorldSchema } from '@aide/shared/mock-world';
 import { decisionSchema } from '@aide/shared/policy';
 import { guardNoticeSchema } from '@aide/shared/security';
 import { taskUsageSchema } from '@aide/shared/usage';
+import { heroStateSchema } from '@aide/shared/demo';
 
 const id = z.string().min(1);
 const date = z.date();
@@ -50,6 +51,7 @@ export const sandboxSessionSchema = z.strictObject({
   tokensRemaining: count,
   window: count,
   requests: count,
+  hero: heroStateSchema.optional(),
 });
 export type SandboxSession = z.infer<typeof sandboxSessionSchema>;
 

@@ -67,3 +67,7 @@ Private owner approvals can send a mobile review link. The mock sink is the defa
 ## Step 15
 
 Added optional OpenTelemetry tracing, MCP trace context, per-task token totals and configurable cost estimates. The owner Usage page shows recorded usage and trace IDs. Task explanations use the emitted plan, policy and guard events. [Tracing and usage setup](./OBSERVABILITY.md)
+
+## Step 16
+
+Added the release demo seed, a session-scoped approval walkthrough, and browser checks for preview, approval, undo, isolation, and restricted-mail refusal. The release documentation describes the demo and its trust boundaries. Create the `v1.0.0` tag on the reviewed release commit after required GitHub checks pass.

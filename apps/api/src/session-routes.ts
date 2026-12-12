@@ -360,6 +360,7 @@ export function createSessionRoutes(
       ttlSeconds: config.SANDBOX_TTL_SECONDS,
       requestLimit: config.SANDBOX_REQUESTS_PER_MINUTE,
       tokenBudget: config.SANDBOX_TOKEN_BUDGET,
+      undoMs: config.AIDE_UNDO_SECONDS * 1000,
     }),
   );
   return router;
