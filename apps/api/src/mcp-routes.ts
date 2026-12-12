@@ -13,17 +13,12 @@ import {
   type McpAuthorization,
 } from './mcp-authorization.js';
 import type { createGoogleMcpHandlers } from './google-mcp.js';
-import type { createApprovalHandler } from '@aide/mcp-approvals';
 
 export function createMcpRoutes(
   settings?: McpAuthorization,
   google?: {
     subject: string;
     handlers: ReturnType<typeof createGoogleMcpHandlers>;
-  },
-  approvals?: {
-    subject: string;
-    handler: ReturnType<typeof createApprovalHandler>;
   },
 ) {
   const router = Router();
@@ -32,7 +27,6 @@ export function createMcpRoutes(
     '/mcp/calendar': createCalendarHandler(provider),
     '/mcp/mail': createMailHandler(provider),
     ...(settings && google?.handlers),
-    ...(settings && approvals && { '/mcp/approvals': approvals.handler }),
   };
   const validateHost = localhostHostValidation();
   const validateOrigin = localhostOriginValidation();
@@ -42,11 +36,7 @@ export function createMcpRoutes(
     const serve = toNodeHandler(handler, { maxRequestBodySize: 32 * 1024 });
     const resource = authorization?.(
       path,
-      path.startsWith('/mcp/google/')
-        ? google?.subject
-        : path === '/mcp/approvals'
-          ? approvals?.subject
-          : undefined,
+      path.startsWith('/mcp/google/') ? google?.subject : undefined,
     );
     if (resource) {
       router.get(resource.metadataPath, (req, res) => {
