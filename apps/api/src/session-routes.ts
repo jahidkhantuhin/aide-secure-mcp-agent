@@ -16,6 +16,7 @@ import { createApprovalsRouter } from './approvals.js';
 import { listGuardActivity } from './guard-activity.js';
 import type { createPublicSandboxLimits } from './public-sandbox.js';
 import { createSecurityLab } from './security-lab.js';
+import { createGoogleCalendarRoutes } from './google-calendar-routes.js';
 
 export function createSessionRoutes(
   mongo: MongoClient,
@@ -57,6 +58,7 @@ export function createSessionRoutes(
       '/api/auth',
       '/api/sandbox',
       '/api/security-lab',
+      '/api/google/calendar',
       '/tasks',
       '/trust',
       '/approvals',
@@ -78,6 +80,28 @@ export function createSessionRoutes(
       headers: fromNodeHeaders(req.headers),
       query: { disableRefresh: true },
     });
+  const {
+    AIDE_GOOGLE_OAUTH_CLIENT_ID: clientId,
+    AIDE_GOOGLE_OAUTH_CLIENT_SECRET: clientSecret,
+    AIDE_GOOGLE_TOKEN_KEY: tokenKey,
+  } = config;
+  if (
+    config.AIDE_GOOGLE_CALENDAR_ENABLED === 'true' &&
+    !config.SANDBOX_PUBLIC &&
+    clientId &&
+    clientSecret &&
+    tokenKey
+  ) {
+    router.use(
+      '/api/google/calendar',
+      createGoogleCalendarRoutes(
+        db,
+        origin,
+        { clientId, clientSecret, key: Buffer.from(tokenKey, 'hex') },
+        async (req) => (await getOwner(req))?.user.id,
+      ),
+    );
+  }
   if (auth) {
     const handler = toNodeHandler(auth);
     router.get('/api/auth/me', async (req, res) => {

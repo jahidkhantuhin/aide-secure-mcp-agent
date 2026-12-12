@@ -28,6 +28,10 @@ const config: NextConfig = {
       },
       { source: '/api/sandbox', destination: apiOrigin + '/api/sandbox' },
       {
+        source: '/api/google/calendar/:path*',
+        destination: apiOrigin + '/api/google/calendar/:path*',
+      },
+      {
         source: '/api/security-lab',
         destination: apiOrigin + '/api/security-lab',
       },

@@ -35,8 +35,18 @@ export function createApp(
       redact: [
         'req.headers.cookie',
         'req.headers.authorization',
+        'req.query.code',
+        'req.query.state',
         'res.headers["set-cookie"]',
       ],
+      serializers: {
+        req(request) {
+          if (request.url?.split('?')[0] === '/api/google/calendar/callback') {
+            request.url = '/api/google/calendar/callback';
+          }
+          return request;
+        },
+      },
       genReqId: (_req, res) => {
         const id = randomUUID();
         res.setHeader('x-request-id', id);

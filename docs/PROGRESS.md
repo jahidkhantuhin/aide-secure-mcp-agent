@@ -37,3 +37,7 @@ Added a mock-only public mode with Redis request limits and a shared task budget
 ## Step 9
 
 Added a MockLLM task benchmark for calendar and inbox reads, offline web and custom-tool fixtures, and a defensive fixture report covering quarantine, policy, and egress. The public sandbox integration test verifies read-only behavior and trace isolation across real sessions. All suites run through the shared verification gate.
+
+## Step 10 in progress
+
+Added opt-in owner Calendar consent with PKCE, encrypted refresh-token storage, and an authenticated read-only endpoint for timed events. The public sandbox continues using mock data. See [Google Calendar setup](GOOGLE-SETUP.md) for owner configuration.

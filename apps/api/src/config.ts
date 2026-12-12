@@ -17,6 +17,13 @@ export const configSchema = z
     AIDE_LLM_PROVIDER: z.enum(['mock', 'gemini', 'ollama']).optional(),
     AIDE_MODEL: z.string().min(1).optional(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
+    AIDE_GOOGLE_CALENDAR_ENABLED: z.enum(['true', 'false']).default('false'),
+    AIDE_GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+    AIDE_GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+    AIDE_GOOGLE_TOKEN_KEY: z
+      .string()
+      .regex(/^[0-9a-fA-F]{64}$/)
+      .optional(),
     OLLAMA_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .default('http://127.0.0.1:11434/v1'),
@@ -64,5 +71,19 @@ export const configSchema = z
       path: ['SANDBOX_PUBLIC'],
       message:
         'Public sandbox requires the mock provider and no model credentials',
+    },
+  )
+  .refine(
+    (config) =>
+      config.AIDE_GOOGLE_CALENDAR_ENABLED !== 'true' ||
+      (!config.SANDBOX_PUBLIC &&
+        config.AIDE_SESSION_SECRET &&
+        config.AIDE_GOOGLE_OAUTH_CLIENT_ID &&
+        config.AIDE_GOOGLE_OAUTH_CLIENT_SECRET &&
+        config.AIDE_GOOGLE_TOKEN_KEY),
+    {
+      path: ['AIDE_GOOGLE_CALENDAR_ENABLED'],
+      message:
+        'Google Calendar requires owner auth, OAuth credentials and a token key, and cannot run in public mode.',
     },
   );
