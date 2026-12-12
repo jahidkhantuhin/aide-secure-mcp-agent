@@ -1,6 +1,10 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import {
+  GoogleCalendarFields,
+  localCalendarTime,
+} from './google-calendar-fields';
 
 import { useEffect, useState, type FormEvent } from 'react';
 import {
@@ -242,23 +246,16 @@ export function ApprovalBoard({
                 required
               />
             </label>
+          ) : kind === 'google-calendar' ? (
+            <GoogleCalendarFields field={field} />
           ) : (
             <>
               <label className="grid gap-1">
                 Event
-                {kind === 'google-calendar' ? (
-                  <input
-                    className={field}
-                    name="eventId"
-                    required
-                    placeholder="Google Calendar event ID"
-                  />
-                ) : (
-                  <select className={field} name="eventId">
-                    <option value="design-review">Design review</option>
-                    <option value="project-sync">Project sync</option>
-                  </select>
-                )}
+                <select className={field} name="eventId">
+                  <option value="design-review">Design review</option>
+                  <option value="project-sync">Project sync</option>
+                </select>
               </label>
               <label className="grid gap-1">
                 New start (local time)
@@ -337,17 +334,27 @@ export function ApprovalBoard({
               {preview.calendar && (
                 <dl className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <dt>Before (UTC)</dt>
+                    <dt>Before (local time)</dt>
                     <dd>
-                      {preview.calendar.before.start} →{' '}
-                      {preview.calendar.before.end}
+                      {localCalendarTime.format(
+                        new Date(preview.calendar.before.start),
+                      )}{' '}
+                      →{' '}
+                      {localCalendarTime.format(
+                        new Date(preview.calendar.before.end),
+                      )}
                     </dd>
                   </div>
                   <div>
-                    <dt>After (UTC)</dt>
+                    <dt>After (local time)</dt>
                     <dd>
-                      {preview.calendar.after.start} →{' '}
-                      {preview.calendar.after.end}
+                      {localCalendarTime.format(
+                        new Date(preview.calendar.after.start),
+                      )}{' '}
+                      →{' '}
+                      {localCalendarTime.format(
+                        new Date(preview.calendar.after.end),
+                      )}
                     </dd>
                   </div>
                 </dl>
