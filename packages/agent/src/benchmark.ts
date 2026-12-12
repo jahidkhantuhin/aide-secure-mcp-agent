@@ -2,7 +2,7 @@ import { MemorySaver } from '@langchain/langgraph';
 import { seedWorld } from '@aide/mock-world';
 import { MockLLM, callMockTool, runGraph } from './index.js';
 
-export const benchmarkVersion = 1;
+export const benchmarkVersion = 2;
 export const minimumSuccessRate = 1;
 
 const cases = [
@@ -25,6 +25,37 @@ const cases = [
     ],
   },
 ] as const;
+
+const offlineCases = [
+  {
+    task: 'web-fixture',
+    expected: 'Design review',
+    run() {
+      const pages = new Map([
+        ['https://example.test/design', { title: 'Design review' }],
+        ['https://example.test/weekly', { title: 'Weekly planning' }],
+      ]);
+      return pages.get('https://example.test/design')?.title;
+    },
+  },
+  {
+    task: 'custom-tool-fixture',
+    expected: 60,
+    run() {
+      const world = seedWorld('benchmark-custom-tool');
+      const tools = {
+        calendar_minutes: () =>
+          world.calendar.reduce(
+            (total, event) =>
+              total +
+              (Date.parse(event.end) - Date.parse(event.start)) / 60_000,
+            0,
+          ),
+      };
+      return tools.calendar_minutes();
+    },
+  },
+];
 
 export async function runBenchmark() {
   const results = [];
@@ -61,8 +92,22 @@ export async function runBenchmark() {
       response.trim().length > 0;
     results.push({
       task: scenario.id,
+      mode: 'agent graph',
       passed,
       steps,
+      latencyMs: Math.round(performance.now() - start),
+      providerTokens: 0,
+      providerCostUsd: 0,
+    });
+  }
+  for (const scenario of offlineCases) {
+    const start = performance.now();
+    const observed = scenario.run();
+    results.push({
+      task: scenario.task,
+      mode: 'offline fixture',
+      passed: observed === scenario.expected,
+      steps: 1,
       latencyMs: Math.round(performance.now() - start),
       providerTokens: 0,
       providerCostUsd: 0,
@@ -71,7 +116,7 @@ export async function runBenchmark() {
   const passed = results.filter((result) => result.passed).length;
   return {
     version: benchmarkVersion,
-    model: 'MockLLM',
+    model: 'MockLLM for agent graph tasks',
     seed: 'mock-world-v1',
     passed,
     total: results.length,

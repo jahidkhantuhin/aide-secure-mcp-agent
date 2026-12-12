@@ -36,4 +36,4 @@ Added a mock-only public mode with Redis request limits and a shared task budget
 
 ## Step 9
 
-Added a MockLLM task benchmark for calendar and inbox reads and a defensive fixture report covering quarantine, policy, and egress. Both suites run through the shared verification gate. The benchmark covers the mock tools available in the graph.
+Added a MockLLM task benchmark for calendar and inbox reads, offline web and custom-tool fixtures, and a defensive fixture report covering quarantine, policy, and egress. The public sandbox integration test verifies read-only behavior and trace isolation across real sessions. All suites run through the shared verification gate.

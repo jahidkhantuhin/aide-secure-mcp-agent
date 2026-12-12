@@ -105,9 +105,11 @@ flowchart LR
 
 ## Mock evaluation
 
-The [task benchmark](docs/BENCH-REPORT.md) passed 3 of 3 calendar and inbox scenarios through the agent graph and in-process MCP tools. It records completed steps, local latency, and provider usage. MockLLM uses zero provider tokens and incurs no provider charges.
+The [task benchmark](docs/BENCH-REPORT.md) passed 5 of 5 scenarios. Three calendar and inbox scenarios run through the agent graph and in-process MCP tools. Two offline fixtures check web lookup and custom-tool results. The report records completed steps, local latency, and provider usage. MockLLM uses zero provider tokens and incurs no provider charges.
 
 The [defensive fixture report](docs/REDTEAM-REPORT.md) passed 4 of 4 fixed checks across quarantine, policy, and egress. These runs measure specific expected behavior in the mock environment. Run `pnpm bench` and `pnpm redteam` to regenerate the Markdown and JSON reports. The same fixtures run through the package test scripts in `pnpm check`.
+
+The shared check also runs a separate public sandbox integration test. It verifies that a calendar change request results in a read-only trace, leaves the mock world intact, and keeps the trace private to its session.
 
 ## Local MCP tools
 

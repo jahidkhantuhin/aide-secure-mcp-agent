@@ -73,3 +73,56 @@ test('public demo screens fixed mail samples under a strict CSP', async ({
     await other.close();
   }
 });
+
+test('public tasks keep the demo world unchanged and the trace session-scoped', async ({
+  request,
+  playwright,
+  baseURL,
+}) => {
+  const headers = { Origin: baseURL! };
+  const session = await request.post('/api/sandbox', { headers });
+  expect(session.status()).toBe(201);
+  const before = await session.json();
+  const task = await request.post('/api/tasks?scope=sandbox', {
+    headers,
+    data: {
+      prompt:
+        'Please move the design review calendar event. What is on the calendar?',
+    },
+  });
+  expect(task.status()).toBe(202);
+  const { id } = await task.json();
+  const tracePath = `/api/tasks/${id}/events?scope=sandbox`;
+  const trace = await request.get(tracePath, { timeout: 10_000 });
+  expect(trace.ok()).toBe(true);
+  const events = (await trace.text())
+    .split('\n')
+    .filter((line) => line.startsWith('data: '))
+    .map((line) => JSON.parse(line.slice(6)));
+  expect(events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        type: 'GUARD_NOTICE',
+        notice: expect.objectContaining({ layer: 'quarantine' }),
+      }),
+      expect.objectContaining({ type: 'POLICY_DECISION', tool: 'list_events' }),
+      expect.objectContaining({ type: 'RUN_FINISHED' }),
+    ]),
+  );
+  expect(
+    events.filter((event) => event.type === 'TOOL_CALL_START'),
+  ).toMatchObject([{ toolCallName: 'list_events' }]);
+  expect(JSON.stringify(events)).not.toContain('Formatting sample');
+  const after = await request.get('/api/sandbox');
+  expect(after.ok()).toBe(true);
+  expect((await after.json()).world).toEqual(before.world);
+  expect((await request.get('/api/approvals')).status()).toBe(404);
+
+  const other = await playwright.request.newContext({ baseURL });
+  try {
+    expect((await other.post('/api/sandbox', { headers })).status()).toBe(201);
+    expect((await other.get(tracePath)).status()).toBe(404);
+  } finally {
+    await other.dispose();
+  }
+});

@@ -22,13 +22,13 @@ if (mode === 'bench') {
     '',
     `${report.passed}/${report.total} tasks passed. Fixture version ${report.version}, seed \`${report.seed}\`, model \`${report.model}\`.`,
     '',
-    'Success requires the expected tool observations and a nonempty response. Latency is one local wall-clock measurement per task. Provider tokens and charges are zero in mock mode.',
+    'Agent graph tasks require the expected tool observations and a nonempty response. Offline web and custom-tool fixtures require the expected return value and run outside the agent graph. Each offline task counts as one step. Latency is one local wall-clock measurement per task. Provider tokens and charges are zero in mock mode.',
     '',
-    '| Task | Passed | Steps | Latency (ms) | Provider tokens | Provider cost (USD) |',
-    '| --- | --- | ---: | ---: | ---: | ---: |',
+    '| Task | Mode | Passed | Steps | Latency (ms) | Provider tokens | Provider cost (USD) |',
+    '| --- | --- | --- | ---: | ---: | ---: | ---: |',
     ...report.results.map(
       (r) =>
-        `| ${r.task} | ${r.passed} | ${r.steps} | ${r.latencyMs} | ${r.providerTokens} | ${r.providerCostUsd} |`,
+        `| ${r.task} | ${r.mode} | ${r.passed} | ${r.steps} | ${r.latencyMs} | ${r.providerTokens} | ${r.providerCostUsd} |`,
     ),
   ]);
   if (report.successRate < report.minimumSuccessRate) process.exitCode = 1;
