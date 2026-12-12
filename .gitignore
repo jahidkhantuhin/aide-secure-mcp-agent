@@ -1,6 +1,7 @@
 /Aide-Build-Prompt.md
 node_modules/
 .next/
+/packages/mcp-*/dist/
 coverage/
 /apps/web/test-results/
 *.tsbuildinfo

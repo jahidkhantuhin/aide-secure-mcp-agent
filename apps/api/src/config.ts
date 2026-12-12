@@ -30,6 +30,7 @@ export const configSchema = z
     AIDE_MCP_JWKS_URL: z.url({ protocol: /^https$/ }).optional(),
     AIDE_MCP_ORIGIN: z.url({ protocol: /^https$/ }).optional(),
     AIDE_MCP_GOOGLE_SUBJECT: z.string().min(1).max(255).optional(),
+    AIDE_MCP_APPROVALS_SUBJECT: z.string().min(1).max(255).optional(),
     OLLAMA_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .default('http://127.0.0.1:11434/v1'),

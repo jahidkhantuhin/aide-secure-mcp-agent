@@ -1,0 +1,45 @@
+{
+  "name": "@aide/mcp-approvals",
+  "version": "0.1.0",
+  "mcpName": "io.github.jahidkhantuhin/aide-approvals",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jahidkhantuhin/aide-secure-mcp-agent.git",
+    "directory": "packages/mcp-approvals"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "exports": "./dist/index.js"
+  },
+  "keywords": [
+    "mcp",
+    "aide"
+  ],
+  "description": "Read-only MCP approval previews for Aide",
+  "author": "Jahid Khan Tuhin",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "node ../../scripts/build-mcp.mjs",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@aide/shared": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "^24.10.0",
+    "vitest": "^4.0.0"
+  }
+}

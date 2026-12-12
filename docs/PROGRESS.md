@@ -43,3 +43,9 @@ Added a MockLLM task benchmark for calendar and inbox reads, offline web and cus
 Added opt-in owner Calendar consent with PKCE, encrypted refresh-token storage, and an authenticated read-only endpoint for timed events. The public sandbox continues using mock data. See [Google Calendar setup](GOOGLE-SETUP.md) for owner configuration.
 
 Added Gmail consent and reconnect, Calendar and Gmail smoke checks, live writes through the owner approval and undo window, and subject-restricted Google MCP reads. Provider behavior is tested with mocked Google responses. Live consent and delivery require a configured test account.
+
+## Step 11
+
+Added an owner-scoped MCP approval preview with an Apps resource, text fallback, and stateless form elicitation. Added build and pack scripts for the MCP servers. Client compatibility is tested with the MCP TypeScript SDK.
+
+Inspector CLI verified tool discovery and a read call against both compiled stdio servers. Playwright verified the approval iframe handshake and plain-text rendering. All three npm tarballs were built and inspected locally. A manual Claude Desktop connector run remains unverified.
