@@ -1,5 +1,6 @@
 import 'server-only';
 import { headers } from 'next/headers';
+import { cache } from 'react';
 
 export async function sessionRequest(
   path:
@@ -21,3 +22,5 @@ export async function sessionRequest(
     headers: { cookie },
   }).catch(() => null);
 }
+
+export const ownerSession = cache(() => sessionRequest('/api/auth/me'));

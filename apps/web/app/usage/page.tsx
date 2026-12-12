@@ -17,10 +17,7 @@ export default async function UsagePage() {
     : null;
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
-      <a className="text-emerald-300" href="/workspace">
-        Workspace
-      </a>
-      <h1 className="mt-5 text-3xl font-semibold">Task usage</h1>
+      <h1 className="text-3xl font-semibold">Task usage</h1>
       <p className="mt-3">
         Latest 25 tasks. Costs are estimates based on configured token rates.
       </p>

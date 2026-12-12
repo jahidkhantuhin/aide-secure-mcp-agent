@@ -21,13 +21,7 @@ export default async function DemoPage() {
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-16">
-      <a href="/" className="text-emerald-300">
-        Aide
-      </a>
-      <h1 className="mt-6 text-3xl font-semibold">Demo workspace</h1>
-      <a href="/security-lab" className="mt-3 inline-block text-emerald-300">
-        Security Lab
-      </a>
+      <h1 className="text-3xl font-semibold">Demo workspace</h1>
       <dl className="mt-6 grid gap-3">
         <div>
           <dt>Mailbox</dt>

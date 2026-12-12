@@ -5,7 +5,15 @@ import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-export function DemoButton() {
+export function DemoButton({
+  label = 'Try the demo, no signup',
+  destination = '/demo',
+  variant = 'primary',
+}: {
+  label?: string;
+  destination?: '/demo' | '/security-lab';
+  variant?: 'primary' | 'secondary';
+} = {}) {
   const router = useRouter();
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -23,7 +31,7 @@ export function DemoButton() {
         );
         return;
       }
-      router.push('/demo');
+      router.push(destination);
       router.refresh();
     } catch {
       setError('Unable to reach the API. Try again.');
@@ -34,8 +42,13 @@ export function DemoButton() {
 
   return (
     <div>
-      <Button type="button" disabled={pending} onClick={enter}>
-        {pending ? 'Opening demo…' : 'Try the demo, no signup'}
+      <Button
+        type="button"
+        variant={variant}
+        disabled={pending}
+        onClick={enter}
+      >
+        {pending ? 'Opening demo…' : label}
       </Button>
       {error && (
         <p role="alert" className="mt-2 text-red-300">

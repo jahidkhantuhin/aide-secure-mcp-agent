@@ -15,15 +15,15 @@ test('public demo screens fixed mail samples under a strict CSP', async ({
   await expect(
     page.getByRole('heading', { name: 'Demo workspace' }),
   ).toBeVisible();
-  const [labPage] = await Promise.all([
-    page.waitForResponse(
-      (request) =>
-        request.url() === baseURL + '/security-lab' &&
-        request.request().isNavigationRequest(),
-    ),
-    page.getByRole('link', { name: 'Security Lab' }).click(),
-  ]);
-  expect(labPage.headers()['content-security-policy']).not.toBe(policy);
+  await page.getByRole('link', { name: 'Security Lab' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Security Lab' }),
+  ).toBeVisible();
+  const labPolicy = (await page.request.get('/security-lab')).headers()[
+    'content-security-policy'
+  ];
+  expect(labPolicy).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
+  expect(labPolicy).not.toBe(policy);
   await page.getByRole('button', { name: 'Check restricted sample' }).click();
   const result = page.getByRole('status');
   await expect(result).toContainText('Egress · blocked');
