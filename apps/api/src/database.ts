@@ -40,6 +40,12 @@ export async function ensureIndexes(db: Db) {
       .collection('runs')
       .createIndex({ 'principal.kind': 1, 'principal.id': 1, createdAt: -1 }),
     db
+      .collection('runs')
+      .createIndex(
+        { 'principal.kind': 1, 'principal.id': 1, createdAt: -1, _id: -1 },
+        { partialFilterExpression: { usage: { $exists: true } } },
+      ),
+    db
       .collection('runEvents')
       .createIndex({ runId: 1, sequence: 1 }, { unique: true }),
     db.collection('approvals').createIndex({ runId: 1, status: 1 }),

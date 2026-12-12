@@ -1,6 +1,6 @@
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import type { MongoDBSaver } from '@langchain/langgraph-checkpoint-mongodb';
-import { ownerViewSchema } from '@aide/shared/domain';
+import { ownerViewSchema, type Run } from '@aide/shared/domain';
 import { Router, json, type Request } from 'express';
 import type { MongoClient } from 'mongodb';
 import type { z } from 'zod';
@@ -164,6 +164,45 @@ export function createSessionRoutes(
     }),
   );
   const policy = new PolicyRepository(db);
+  if (auth) {
+    const usageLimiter = rateLimit({
+      windowMs: 60_000,
+      limit: 20,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    });
+    router.get('/api/usage', usageLimiter, async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const owner = await getOwner(req);
+      if (!owner) {
+        res.sendStatus(401);
+        return;
+      }
+      await ready();
+      const rows = await db
+        .collection<Run>('runs')
+        .find(
+          {
+            'principal.kind': 'owner',
+            'principal.id': owner.user.id,
+            usage: { $exists: true },
+          },
+          { projection: { createdAt: 1, status: 1, usage: 1, trace: 1 } },
+        )
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(25)
+        .toArray();
+      res.json(
+        rows.map((row) => ({
+          id: row._id,
+          createdAt: row.createdAt,
+          status: row.status,
+          usage: row.usage,
+          traceId: row.trace?.traceparent?.split('-')[1],
+        })),
+      );
+    });
+  }
   if (auth && config.AIDE_MORNING_BRIEF_ENABLED === 'true') {
     const briefLimiter = rateLimit({
       windowMs: 60_000,

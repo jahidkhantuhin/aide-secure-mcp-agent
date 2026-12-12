@@ -8,6 +8,7 @@ import {
   mockId,
 } from '@aide/shared/mock-world';
 import { z } from 'zod';
+import { tracedMcpHandler } from '@aide/shared/tracing';
 
 function result(structuredContent: Record<string, unknown>) {
   return {
@@ -33,7 +34,10 @@ export function createMailServer(provider: MailProvider) {
         openWorldHint: false,
       },
     },
-    async ({ query }) => result({ messages: await provider.search(query) }),
+    ({ query }, ctx) =>
+      tracedMcpHandler('search', ctx.mcpReq._meta, async () =>
+        result({ messages: await provider.search(query) }),
+      ),
   );
   server.registerTool(
     'read',
@@ -48,7 +52,10 @@ export function createMailServer(provider: MailProvider) {
         openWorldHint: false,
       },
     },
-    async ({ id }) => result(await provider.read(id)),
+    ({ id }, ctx) =>
+      tracedMcpHandler('read', ctx.mcpReq._meta, async () =>
+        result(await provider.read(id)),
+      ),
   );
   server.registerTool(
     'create_draft',
@@ -63,7 +70,10 @@ export function createMailServer(provider: MailProvider) {
         openWorldHint: false,
       },
     },
-    async (content) => result(await provider.createDraft(content)),
+    (content, ctx) =>
+      tracedMcpHandler('create_draft', ctx.mcpReq._meta, async () =>
+        result(await provider.createDraft(content)),
+      ),
   );
   server.registerTool(
     'send',
@@ -78,7 +88,10 @@ export function createMailServer(provider: MailProvider) {
         openWorldHint: false,
       },
     },
-    async (draft) => result(await provider.send(draft)),
+    (draft, ctx) =>
+      tracedMcpHandler('send', ctx.mcpReq._meta, async () =>
+        result(await provider.send(draft)),
+      ),
   );
   return server;
 }

@@ -17,6 +17,8 @@ import {
 } from './provider.js';
 import type { RunTool } from './tools.js';
 import { factSchema, type ContentFact } from '@aide/shared/security';
+import { traced } from '@aide/shared/tracing';
+import type { ModelTokens } from '@aide/shared/usage';
 
 export { MockLLM, type LLM } from './provider.js';
 export { callMockTool } from './tools.js';
@@ -69,13 +71,17 @@ export function runGraph(options: {
   authorizeTool: (tool: Plan['tools'][number]) => Promise<void>;
   emit: (event: GraphEvent) => Promise<void>;
   checkpointer: BaseCheckpointSaver;
+  recordUsage?: (report?: ModelTokens) => void;
 }) {
   const { id, prompt, signal, llm, tool, authorizeTool, emit, checkpointer } =
     options;
   async function step<T>(stepName: string, operation: () => Promise<T>) {
     signal.throwIfAborted();
     await emit({ type: 'STEP_STARTED', stepName });
-    const result = await operation();
+    const result = await traced(
+      'task.' + stepName.toLowerCase().replaceAll(' ', '_'),
+      operation,
+    );
     signal.throwIfAborted();
     await emit({ type: 'STEP_FINISHED', stepName });
     return result;
@@ -91,7 +97,7 @@ export function runGraph(options: {
           .max(60)
           .parse(options.facts ?? []);
         const parsed = planSchema.parse(
-          await llm.plan(state.prompt, signal, facts),
+          await llm.plan(state.prompt, signal, facts, options.recordUsage),
         );
         const plan = { ...parsed, tools: [...new Set(parsed.tools)] };
         await emit({ type: 'PLAN_CREATED', tools: plan.tools });
@@ -120,6 +126,7 @@ export function runGraph(options: {
           state.prompt,
           state.observations,
           signal,
+          options.recordUsage,
         )) {
           signal.throwIfAborted();
           if (delta)

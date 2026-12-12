@@ -49,5 +49,11 @@ services:
     ports:
       - '127.0.0.1:1125:1025'
       - '127.0.0.1:8125:8025'
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    profiles: ['tracing']
+    ports:
+      - '127.0.0.1:14318:4318'
+      - '127.0.0.1:16686:16686'
 volumes:
   mongo-data:

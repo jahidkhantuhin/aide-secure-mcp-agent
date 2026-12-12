@@ -63,3 +63,7 @@ MCP Tasks (SEP-2663) lets a client opt into an asynchronous request and poll for
 ## Step 14
 
 Private owner approvals can send a mobile review link. The mock sink is the default. Telegram and WhatsApp Cloud API are independent opt-ins. The link expires after five minutes, requires owner sign-in, and applies to one pending version of the approval. An explicit **Approve** tap uses the same policy, transaction and undo window as the approval board. [Mobile approvals setup](./MOBILE-APPROVALS.md)
+
+## Step 15
+
+Added optional OpenTelemetry tracing, MCP trace context, per-task token totals and configurable cost estimates. The owner Usage page shows recorded usage and trace IDs. Task explanations use the emitted plan, policy and guard events. [Tracing and usage setup](./OBSERVABILITY.md)

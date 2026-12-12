@@ -5,6 +5,7 @@ export async function sessionRequest(
   path:
     | '/api/auth/me'
     | '/api/brief'
+    | '/api/usage'
     | '/api/google/gmail/status'
     | '/api/sandbox'
     | '/trust'

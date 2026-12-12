@@ -13,8 +13,10 @@ import { approvalSchema, type Approval } from '@aide/shared/approval';
 import { createGoogleMcpHandlers } from './google-mcp.js';
 import { createGoogleActions } from './google-actions.js';
 import { createPublicSandboxLimits } from './public-sandbox.js';
+import { startTracing } from '@aide/shared/tracing-node';
 
 const config = configSchema.parse(process.env);
+const telemetry = startTracing('aide-api', config.AIDE_OTLP_TRACES_URL);
 const research = {
   provider:
     config.AIDE_SEARCH_PROVIDER === 'brave' && config.AIDE_BRAVE_SEARCH_API_KEY
@@ -126,7 +128,12 @@ function shutdown() {
   server.close(async () => {
     try {
       if (redis.isOpen) redis.destroy();
-      await Promise.all([closeMcp, mongo.close(), checkpointClient.close()]);
+      await Promise.all([
+        closeMcp,
+        mongo.close(),
+        checkpointClient.close(),
+        telemetry?.shutdown(),
+      ]);
     } catch (error) {
       console.error('Connection cleanup failed:', error);
       process.exitCode = 1;

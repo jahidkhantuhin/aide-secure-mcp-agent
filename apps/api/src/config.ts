@@ -20,6 +20,17 @@ export const configSchema = z
     AIDE_UNDO_SECONDS: z.coerce.number().int().min(1).max(120).default(10),
     AIDE_LLM_PROVIDER: z.enum(['mock', 'gemini', 'ollama']).optional(),
     AIDE_MODEL: z.string().min(1).optional(),
+    AIDE_INPUT_USD_PER_MILLION_TOKENS: z.coerce
+      .number()
+      .min(0)
+      .max(1_000_000)
+      .optional(),
+    AIDE_OUTPUT_USD_PER_MILLION_TOKENS: z.coerce
+      .number()
+      .min(0)
+      .max(1_000_000)
+      .optional(),
+    AIDE_OTLP_TRACES_URL: z.url({ protocol: /^https?$/ }).optional(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
     AIDE_GOOGLE_CALENDAR_ENABLED: z.enum(['true', 'false']).default('false'),
     AIDE_GOOGLE_GMAIL_ENABLED: z.enum(['true', 'false']).default('false'),

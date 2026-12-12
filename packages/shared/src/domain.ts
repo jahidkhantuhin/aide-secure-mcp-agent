@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { mockWorldSchema } from '@aide/shared/mock-world';
 import { decisionSchema } from '@aide/shared/policy';
 import { guardNoticeSchema } from '@aide/shared/security';
+import { taskUsageSchema } from '@aide/shared/usage';
 
 const id = z.string().min(1);
 const date = z.date();
@@ -58,6 +59,13 @@ export const runSchema = z.strictObject({
   status,
   createdAt: date,
   updatedAt: date,
+  trace: z
+    .strictObject({
+      traceparent: z.string().optional(),
+      tracestate: z.string().optional(),
+    })
+    .optional(),
+  usage: taskUsageSchema.optional(),
 });
 export type Run = z.infer<typeof runSchema>;
 export const taskInputSchema = z.strictObject({

@@ -51,6 +51,9 @@ export default async function WorkspacePage({
         <a href="/activity" className="text-emerald-300">
           Activity
         </a>
+        <a href="/usage" className="text-emerald-300">
+          Usage
+        </a>
       </div>
       {process.env.AIDE_GOOGLE_CALENDAR_ENABLED === 'true' &&
         process.env.SANDBOX_PUBLIC !== 'true' && (

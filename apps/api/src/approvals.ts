@@ -26,6 +26,7 @@ import type { createSocialActions } from './social-actions.js';
 import type { createApprovalNotifications } from './approval-notifications.js';
 import { approvalLinkToken } from './approval-links.js';
 import { rateLimit } from 'express-rate-limit';
+import { traceApprovalWait, traceCarrier, traced } from '@aide/shared/tracing';
 
 function approvalView(row: Approval) {
   const { ownerId, processedAt, ...item } = approvalSchema.parse(row);
@@ -243,58 +244,65 @@ export function createApprovalsRouter(
     const id = randomUUID();
     const runId = randomUUID();
     const now = new Date();
-    const card = await preview(ownerId, parsed.data, runId);
-    if (!card) {
-      res.sendStatus(404);
-      return;
-    }
-    if (card.decision.outcome === 'deny') {
-      res.status(403).json(card.decision);
-      return;
-    }
-    const errors = await checkpointer.setup();
-    if (errors.length)
-      throw new AggregateError(errors, 'Approval checkpointer unavailable');
-    await graph.pause(runId, id);
-    const approval = approvalSchema.parse({
-      _id: id,
-      runId,
-      ownerId,
-      action: parsed.data,
-      preview: card,
-      status: 'pending',
-      version: 0,
-      createdAt: now,
-    });
-    await mongo.withSession((session) =>
-      session.withTransaction(async () => {
-        await approvals.insertOne(approval, { session });
-        await db.collection<Run>('runs').insertOne(
-          {
-            _id: runId,
-            principal: { kind: 'owner', id: ownerId },
-            status: 'pending',
-            createdAt: now,
-            updatedAt: now,
-          },
-          { session },
+    await traced(
+      'approval.request',
+      async () => {
+        const card = await preview(ownerId, parsed.data, runId);
+        if (!card) {
+          res.sendStatus(404);
+          return;
+        }
+        if (card.decision.outcome === 'deny') {
+          res.status(403).json(card.decision);
+          return;
+        }
+        const errors = await checkpointer.setup();
+        if (errors.length)
+          throw new AggregateError(errors, 'Approval checkpointer unavailable');
+        await graph.pause(runId, id);
+        const approval = approvalSchema.parse({
+          _id: id,
+          runId,
+          ownerId,
+          action: parsed.data,
+          preview: card,
+          status: 'pending',
+          version: 0,
+          createdAt: now,
+        });
+        await mongo.withSession((session) =>
+          session.withTransaction(async () => {
+            await approvals.insertOne(approval, { session });
+            await db.collection<Run>('runs').insertOne(
+              {
+                _id: runId,
+                principal: { kind: 'owner', id: ownerId },
+                status: 'pending',
+                createdAt: now,
+                updatedAt: now,
+                trace: traceCarrier(),
+              },
+              { session },
+            );
+            await events.insertMany(
+              [
+                approvalRunEvent(runId, 1, now, { type: 'RUN_STARTED' }),
+                approvalRunEvent(runId, 2, now, {
+                  type: 'APPROVAL_REQUESTED',
+                  approvalId: id,
+                }),
+              ],
+              { session },
+            );
+          }),
         );
-        await events.insertMany(
-          [
-            approvalRunEvent(runId, 1, now, { type: 'RUN_STARTED' }),
-            approvalRunEvent(runId, 2, now, {
-              type: 'APPROVAL_REQUESTED',
-              approvalId: id,
-            }),
-          ],
-          { session },
-        );
-      }),
+        await notifications?.notify(approval).catch(() => {
+          console.error('Approval notification delivery failed');
+        });
+        res.status(201).json({ id, runId });
+      },
+      { attributes: { 'aide.run.id': runId } },
     );
-    await notifications?.notify(approval).catch(() => {
-      console.error('Approval notification delivery failed');
-    });
-    res.status(201).json({ id, runId });
   });
 
   router.post('/:id/edit', async (req, res) => {
@@ -442,6 +450,19 @@ export function createApprovalsRouter(
         return true;
       }),
     );
+    if (updated) {
+      const run = await db
+        .collection<Run>('runs')
+        .findOne({ _id: saved.runId }, { projection: { trace: 1 } })
+        .catch(() => null);
+      traceApprovalWait(
+        run?.trace,
+        saved.runId,
+        decision,
+        saved.createdAt,
+        now,
+      );
+    }
     res.sendStatus(updated ? 204 : 409);
   });
 

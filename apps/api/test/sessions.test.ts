@@ -98,6 +98,33 @@ describe.skipIf(!uri)('MongoDB sessions', () => {
       .set('Cookie', cookie)
       .expect('Retry-After', /^\d+$/)
       .expect(429);
+    const usage = {
+      provider: 'mock',
+      inputTokens: 0,
+      outputTokens: 0,
+      complete: true,
+      estimatedUsd: 0,
+    };
+    const createdAt = new Date('2026-11-24T08:00:00Z');
+    const run = { createdAt, status: 'completed', usage };
+    await db.collection('runs').insertMany([
+      { ...run, principal: { kind: 'owner', id: me.body.id } },
+      { ...run, principal: { kind: 'owner', id: 'someone-else' } },
+      { ...run, principal: { kind: 'sandbox', id: me.body.id } },
+    ]);
+    await app.get('/api/usage').expect(401);
+    const ownUsage = await app
+      .get('/api/usage')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(ownUsage.body).toEqual([
+      {
+        id: expect.any(String),
+        createdAt: createdAt.toISOString(),
+        status: 'completed',
+        usage,
+      },
+    ]);
     await app
       .post('/api/auth/sign-out')
       .set('Origin', origin)
