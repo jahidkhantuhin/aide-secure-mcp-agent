@@ -5,8 +5,19 @@ import { Button } from '@/components/ui/button';
 import { agentEventSchema, type AgentEvent } from '@aide/shared/domain';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
-export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
+export function Assistant({
+  scope,
+  googleAvailable = false,
+}: {
+  scope: 'owner' | 'sandbox';
+  googleAvailable?: boolean;
+}) {
   const scopeQuery = '?scope=' + scope;
+  const offersGoogle = scope === 'owner' && googleAvailable;
+  const [source, setSource] = useState<'google' | 'demo'>(
+    offersGoogle ? 'google' : 'demo',
+  );
+  const useGoogle = offersGoogle && source === 'google';
   const [prompt, setPrompt] = useState('');
   const [answer, setAnswer] = useState('');
   const [timeline, setTimeline] = useState<string[]>([]);
@@ -23,9 +34,18 @@ export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
     >[]
   >([]);
   const stream = useRef<EventSource>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const running = status === 'running' || status === 'cancelling';
 
-  useEffect(() => () => stream.current?.close(), []);
+  useEffect(
+    () => () => {
+      stream.current?.close();
+      clearTimeout(retryTimer.current);
+    },
+    [],
+  );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,7 +61,10 @@ export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
       const response = await fetch('/api/tasks' + scopeQuery, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({
+          prompt,
+          ...(useGoogle && { source: 'google' }),
+        }),
       });
       if (!response.ok) {
         throw new Error(
@@ -52,78 +75,100 @@ export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
       }
       const { id } = (await response.json()) as { id: string };
       setRunId(id);
-      const connection = new EventSource(
-        '/api/tasks/' + encodeURIComponent(id) + '/events' + scopeQuery,
-      );
       stream.current?.close();
-      stream.current = connection;
-      connection.onopen = () => setError('');
-      connection.onerror = () => {
-        if (connection.readyState === EventSource.CLOSED) {
-          setStatus('failed');
-          setError('The live timeline disconnected.');
-        } else setError('Reconnecting to the timeline…');
-      };
+      clearTimeout(retryTimer.current);
       const tools = new Map<string, string>();
-      connection.onmessage = (message) => {
-        const data = agentEventSchema.parse(JSON.parse(message.data));
-        if (
-          data.type === 'PLAN_CREATED' ||
-          data.type === 'POLICY_DECISION' ||
-          data.type === 'GUARD_NOTICE'
-        )
-          setExplanation((entries) => [...entries, data]);
-        function add(label: string) {
-          setTimeline((entries) => [...entries, label]);
-        }
-        switch (data.type) {
-          case 'GUARD_NOTICE':
-            if (data.notice.layer === 'quarantine')
-              setGuardMessage(data.notice.reason);
-            add(`${data.notice.layer}: ${data.notice.reason}`);
-            break;
-          case 'POLICY_DECISION':
-            add(
-              `Policy for ${data.tool}: ${data.decision.outcome.replaceAll('_', ' ')}. ${data.decision.reasons.join(' ')}`,
+      let cursor = 0;
+      let failures = 0;
+      function connect() {
+        const connection = new EventSource(
+          '/api/tasks/' +
+            encodeURIComponent(id) +
+            '/events' +
+            scopeQuery +
+            '&after=' +
+            cursor,
+        );
+        stream.current = connection;
+        connection.onopen = () => setError('');
+        connection.onerror = () => {
+          connection.close();
+          if (++failures > 3) {
+            setStatus('failed');
+            setError(
+              'Could not reconnect to the live timeline. Check that Aide is running.',
             );
-            break;
-          case 'STEP_STARTED':
-            add(data.stepName);
-            break;
-          case 'PLAN_CREATED':
-            add(
-              data.tools.length
-                ? 'Plan: ' + data.tools.join(', ')
-                : 'Plan: answer directly',
-            );
-            break;
-          case 'TOOL_CALL_START':
-            tools.set(data.toolCallId, data.toolCallName);
-            add('Tool: ' + data.toolCallName);
-            break;
-          case 'TOOL_CALL_RESULT':
-            add(
-              `${tools.get(data.toolCallId) ?? 'Tool'} returned ${data.count} result(s)`,
-            );
-            break;
-          case 'TEXT_MESSAGE_CONTENT':
-            setAnswer((text) => text + data.delta);
-            break;
-          case 'RUN_FINISHED':
-          case 'RUN_CANCELLED':
-          case 'RUN_ERROR':
-            connection.close();
-            setStatus(
-              data.type === 'RUN_FINISHED'
-                ? 'completed'
-                : data.type === 'RUN_CANCELLED'
-                  ? 'cancelled'
-                  : 'failed',
-            );
-            if (data.type === 'RUN_ERROR') setError(data.message);
-            break;
-        }
-      };
+            return;
+          }
+          setError('Reconnecting to the timeline…');
+          retryTimer.current = setTimeout(connect, 500 * failures);
+        };
+        connection.onmessage = (message) => {
+          const data = agentEventSchema.parse(JSON.parse(message.data));
+          const sequence = Number(message.lastEventId);
+          if (sequence > cursor) {
+            cursor = sequence;
+            failures = 0;
+          }
+          if (
+            data.type === 'PLAN_CREATED' ||
+            data.type === 'POLICY_DECISION' ||
+            data.type === 'GUARD_NOTICE'
+          )
+            setExplanation((entries) => [...entries, data]);
+          function add(label: string) {
+            setTimeline((entries) => [...entries, label]);
+          }
+          switch (data.type) {
+            case 'GUARD_NOTICE':
+              if (data.notice.layer === 'quarantine')
+                setGuardMessage(data.notice.reason);
+              add(`${data.notice.layer}: ${data.notice.reason}`);
+              break;
+            case 'POLICY_DECISION':
+              add(
+                `Policy for ${data.tool}: ${data.decision.outcome.replaceAll('_', ' ')}. ${data.decision.reasons.join(' ')}`,
+              );
+              break;
+            case 'STEP_STARTED':
+              add(data.stepName);
+              break;
+            case 'PLAN_CREATED':
+              add(
+                data.tools.length
+                  ? 'Plan: ' + data.tools.join(', ')
+                  : 'Plan: answer directly',
+              );
+              break;
+            case 'TOOL_CALL_START':
+              tools.set(data.toolCallId, data.toolCallName);
+              add('Tool: ' + data.toolCallName);
+              break;
+            case 'TOOL_CALL_RESULT':
+              add(
+                `${tools.get(data.toolCallId) ?? 'Tool'} returned ${data.count} result(s)`,
+              );
+              break;
+            case 'TEXT_MESSAGE_CONTENT':
+              setAnswer((text) => text + data.delta);
+              break;
+            case 'RUN_FINISHED':
+            case 'RUN_CANCELLED':
+            case 'RUN_ERROR':
+              connection.close();
+              setStatus(
+                data.type === 'RUN_FINISHED'
+                  ? 'completed'
+                  : data.type === 'RUN_CANCELLED'
+                    ? 'cancelled'
+                    : 'failed',
+              );
+              if (data.type === 'RUN_ERROR') setError(data.message);
+              break;
+          }
+        };
+      }
+      connect();
     } catch (reason) {
       setStatus('failed');
       setError(
@@ -155,15 +200,37 @@ export function Assistant({ scope }: { scope: 'owner' | 'sandbox' }) {
         Assistant
       </h2>
       <form onSubmit={submit} className="mt-4 grid gap-3">
+        {offersGoogle && (
+          <label className="grid gap-1">
+            Data source
+            <select
+              className="rounded-md border border-[#43564c] bg-[#171f1c] p-2"
+              value={source}
+              disabled={running}
+              onChange={(event) =>
+                setSource(event.target.value === 'google' ? 'google' : 'demo')
+              }
+            >
+              <option value="google">Connected Google accounts</option>
+              <option value="demo">Sam’s demo data</option>
+            </select>
+          </label>
+        )}
         <label htmlFor="task-prompt">
-          Ask about the demo calendar or inbox
+          {useGoogle
+            ? 'Ask about your Google Calendar or Gmail inbox'
+            : 'Ask about the demo calendar or inbox'}
         </label>
         <textarea
           id="task-prompt"
           className="rounded-md border border-[#43564c] bg-[#171f1c] p-3"
           rows={3}
           maxLength={1200}
-          placeholder="What’s on Sam’s calendar and in the inbox?"
+          placeholder={
+            useGoogle
+              ? 'What’s on my calendar and in my Gmail inbox?'
+              : 'What’s on Sam’s calendar and in the inbox?'
+          }
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
           required

@@ -31,7 +31,14 @@ export default async function WorkspacePage({
       <h1 className="text-3xl font-semibold">Owner workspace</h1>
       <p className="my-5">Signed in as {owner.name}</p>
       <GoogleConnections result={result} />
-      <Assistant scope="owner" />
+      <Assistant
+        scope="owner"
+        googleAvailable={
+          process.env.SANDBOX_PUBLIC !== 'true' &&
+          (process.env.AIDE_GOOGLE_CALENDAR_ENABLED === 'true' ||
+            process.env.AIDE_GOOGLE_GMAIL_ENABLED === 'true')
+        }
+      />
       {briefEnabled && (
         <BriefCard brief={brief} unavailable={!briefResponse?.ok} />
       )}

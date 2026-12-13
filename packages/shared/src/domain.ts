@@ -72,6 +72,7 @@ export const runSchema = z.strictObject({
 export type Run = z.infer<typeof runSchema>;
 export const taskInputSchema = z.strictObject({
   prompt: z.string().trim().min(1).max(1200),
+  source: z.enum(['google', 'demo']).optional(),
 });
 
 const eventBase = { threadId: id, runId: id, timestamp: count };

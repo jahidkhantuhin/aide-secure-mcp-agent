@@ -58,6 +58,8 @@ The API creates its indexes when it first handles a session request. You can pre
 
 ## Assistant timeline
 
+See the [Workspace UI test guide](docs/WORKSPACE-TEST-GUIDE.md) for prompts, expected results, and checks for the owner workspace.
+
 Open the demo or sign into the owner workspace and ask **What’s on Sam’s calendar and in the inbox?** The timeline shows the plan, mock tool calls and result counts, and the streamed answer. Cancel while a task is running to stop it. The demo uses MockLLM and reserves 1,000 units of its token allowance per submitted task. Refresh the demo to see its current balance.
 
 The owner also uses MockLLM unless a provider is configured. Set `AIDE_LLM_PROVIDER=gemini`, `AIDE_MODEL`, and `GOOGLE_GENERATIVE_AI_API_KEY` for Gemini. Alternatively set `AIDE_LLM_PROVIDER=ollama` and `AIDE_MODEL` to a local model that supports structured output. The default Ollama base URL is `http://127.0.0.1:11434/v1`. Gemini is selected automatically when its key is supplied and no provider is specified. The sandbox always uses MockLLM.

@@ -1,0 +1,37 @@
+# Workspace UI test guide
+
+Start Aide with `pnpm dev`, sign in as the owner, and open **Workspace**. Use a private instance with `SANDBOX_PUBLIC=false`. For repeatable Assistant results, use `AIDE_LLM_PROVIDER=mock`.
+
+## 1. Read your Google accounts
+
+When both Google connections show **Connected**, select **Connected Google accounts** under **Assistant → Data source** and enter **What’s on my Google Calendar and in my Gmail inbox?** Click **Run task**.
+
+- Expect **Completed** and separate Google Calendar and Gmail results. Calendar lists times in UTC for up to 20 timed events over the next seven days. Gmail checks up to 10 inbox messages.
+- The Assistant uses read-only Google access and a deterministic summary. It withholds high-risk items and omits raw event titles, email subjects, senders, and message bodies from the task timeline.
+- In **Usage**, the Google read task should show zero model tokens.
+
+### Compare with the demo
+
+Select **Sam’s demo data**, enter **What’s on Sam’s calendar and in the inbox?** and click **Run task**.
+
+- Expect **Completed**, a streamed answer about the demo data, and a timeline with the plan, Calendar and inbox tool calls, and result counts.
+- Expand **Why did Aide do that?** to see the selected tools and policy reasons.
+- Open **Usage** and look for the completed task. In mock mode, its provider token counts and estimated cost should be zero.
+
+## 2. Verify an approval requirement
+
+In **Trust settings**, set the Calendar read tool (`list_events`) to **Ask first** and save. Return to Workspace, select **Connected Google accounts**, enter **What’s on my calendar?**, then click **Run task**.
+
+Expect an approval-required policy reason and no Calendar tool result. Restore the tool to **Read-only** and rerun the prompt to verify that the read succeeds.
+
+## 3. Search for sources
+
+In **Web research**, enter **design review checklist** and click **Search sources**. With the default stub provider, expect a summary with a citation to `https://example.test/research-checklist`. The example URL is a fixture. With Brave enabled, results depend on the provider. If research is refused, check that `web_search` is set to **Read-only** in Trust settings.
+
+## 4. Check Google connections
+
+Click **Refresh status** in **Google connections**. Verify Calendar and Gmail each show their own status. If both are connected, both cards should show **Connected** at the same time. For connection setup or real write tests, follow the [Google setup and approval examples](./GOOGLE-SETUP.md).
+
+## 5. Review a morning brief
+
+With `AIDE_MORNING_BRIEF_ENABLED=true`, keep the worker running through **08:00 UTC (2:00 PM in Dhaka)**. Refresh Workspace and look for **Morning brief**. If it suggests a reply to **Design review agenda**, click **Do it** and confirm it opens a **Pending** approval. Opening the preview leaves the mock mail unsent.

@@ -27,6 +27,8 @@ import { recordGuard } from './guard-activity.js';
 import type { GuardNotice } from '@aide/shared/security';
 import { traceCarrier, traced } from '@aide/shared/tracing';
 import { createTaskUsage } from '@aide/shared/usage';
+import { createGoogleActions } from './google-actions.js';
+import { googleTask, type GoogleTaskReaders } from './google-task.js';
 
 type TaskAccess = {
   principal: Principal;
@@ -46,6 +48,13 @@ export function createTaskRouter(
   authorize: (req: Request) => Promise<TaskAccess | null>,
   mock: LLM = new MockLLM(),
   policy: PolicyRepository = new PolicyRepository(mongo.db()),
+  googleReaders: (signal: AbortSignal) => GoogleTaskReaders = (signal) =>
+    createGoogleActions(mongo.db(), config, (input, init) =>
+      fetch(input, {
+        ...init,
+        signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+      }),
+    ),
 ) {
   const db = mongo.db();
   const repository = new TaskRepository(db);
@@ -88,6 +97,7 @@ export function createTaskRouter(
     prompt: string,
     access: TaskAccess,
     controller: AbortController,
+    source: 'google' | 'demo',
   ) {
     const signal = AbortSignal.any([
       controller.signal,
@@ -95,7 +105,9 @@ export function createTaskRouter(
     ]);
     const base = { runId: run._id, threadId: run._id };
     const taskProvider =
-      access.principal.kind === 'sandbox' ? 'mock' : provider;
+      access.principal.kind === 'sandbox' || source === 'google'
+        ? 'mock'
+        : provider;
     const input = config.AIDE_INPUT_USD_PER_MILLION_TOKENS;
     const output = config.AIDE_OUTPUT_USD_PER_MILLION_TOKENS;
     const usage = createTaskUsage(
@@ -125,7 +137,7 @@ export function createTaskRouter(
       await setupCheckpointer();
       signal.throwIfAborted();
       const world = access.world ?? seedWorld(run._id);
-      if (access.principal.kind === 'owner') {
+      if (access.principal.kind === 'owner' && source === 'demo') {
         const changes = await db
           .collection('mockCalendar')
           .find({ ownerId: access.principal.id })
@@ -141,10 +153,11 @@ export function createTaskRouter(
         );
       }
       signal.throwIfAborted();
-      const { facts, safeWorld, riskByTool } = await traced(
-        'task.quarantine',
-        () => prepareWorld(world),
-      );
+      const prepared =
+        source === 'demo'
+          ? await traced('task.quarantine', () => prepareWorld(world))
+          : undefined;
+      const facts = prepared?.facts ?? [];
       const flagged = facts.filter((fact) => fact.signals.length > 0).length;
       const withheld = facts.filter((fact) => fact.riskScore >= 70).length;
       async function notify(notice: GuardNotice) {
@@ -152,6 +165,10 @@ export function createTaskRouter(
         const event = { type: 'GUARD_NOTICE', notice };
         await append(event);
       }
+      const live =
+        source === 'google'
+          ? googleTask(googleReaders(signal), access.principal.id, notify)
+          : undefined;
       if (flagged)
         await notify({
           layer: 'quarantine',
@@ -164,7 +181,8 @@ export function createTaskRouter(
         signal,
         checkpointer,
         facts: facts.filter((fact) => fact.riskScore < 70),
-        llm: access.principal.kind === 'sandbox' ? mock : owner,
+        llm: live?.llm ?? (access.principal.kind === 'sandbox' ? mock : owner),
+        readStepName: live ? 'Read connected Google accounts' : undefined,
         recordUsage: usage.record,
         authorizeTool: async (name) => {
           const decision = await policy.decide(
@@ -173,7 +191,7 @@ export function createTaskRouter(
               tool: name,
               recipients: [],
               sensitivity: 'internal',
-              riskScore: riskByTool[name],
+              riskScore: prepared?.riskByTool[name],
             },
             'agent',
             new Date(),
@@ -195,8 +213,19 @@ export function createTaskRouter(
             throw new Error(failureMessage);
           }
         },
-        tool: (name, query, abortSignal) =>
-          callMockTool(safeWorld, name, query, abortSignal),
+        tool: async (name, query, abortSignal) => {
+          if (!live)
+            return callMockTool(prepared!.safeWorld, name, query, abortSignal);
+          try {
+            return await live.read(name, abortSignal);
+          } catch (error) {
+            failureMessage =
+              name === 'list_events'
+                ? 'Could not read Google Calendar. Check its connection in Workspace and try again.'
+                : 'Could not read Gmail. Check its connection in Workspace and try again.';
+            throw error;
+          }
+        },
         emit: append,
       });
       signal.throwIfAborted();
@@ -218,7 +247,6 @@ export function createTaskRouter(
         failureMessage = `Planning failed (${modelProvider}). ${reason}`;
       }
     }
-    active.delete(run._id);
     const event =
       status === 'completed'
         ? { type: 'RUN_FINISHED' }
@@ -230,6 +258,7 @@ export function createTaskRouter(
             };
     await append(event);
     await repository.finish(run._id, status, usage.snapshot(), traceCarrier());
+    active.delete(run._id);
   }
 
   router.use((req, res, next) => {
@@ -251,6 +280,17 @@ export function createTaskRouter(
       res.status(401).json({ error: 'Open the demo or sign in first.' });
       return;
     }
+    const source = parsed.data.source ?? 'demo';
+    if (
+      source === 'google' &&
+      (access.principal.kind !== 'owner' || config.SANDBOX_PUBLIC)
+    ) {
+      res.status(403).json({
+        error:
+          'Google reads are available only in the private owner workspace.',
+      });
+      return;
+    }
     if (active.size + starting >= 16) {
       res
         .status(429)
@@ -268,7 +308,7 @@ export function createTaskRouter(
       active.set(run._id, controller);
       void traced(
         'task.run',
-        () => execute(run, parsed.data.prompt, access, controller),
+        () => execute(run, parsed.data.prompt, access, controller, source),
         {
           attributes: {
             'aide.run.id': run._id,
@@ -313,9 +353,13 @@ export function createTaskRouter(
       res.status(404).json({ error: 'Task not found' });
       return;
     }
-    const raw = req.get('last-event-id') ?? '0';
+    const raw = req.get('last-event-id') ?? req.query.after ?? '0';
     let cursor = Number(raw);
-    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(cursor)) {
+    if (
+      typeof raw !== 'string' ||
+      !/^\d+$/.test(raw) ||
+      !Number.isSafeInteger(cursor)
+    ) {
       res.status(400).json({ error: 'Invalid Last-Event-ID' });
       return;
     }
@@ -341,17 +385,23 @@ export function createTaskRouter(
             res.write(`id: ${cursor}\ndata: ${JSON.stringify(row.event)}\n\n`);
             if (terminal.has(row.event.type)) return;
           }
-          if (
-            rows.length === 0 &&
-            (run.status !== 'running' || !active.has(run._id))
-          ) {
-            // Check live state once more to avoid racing a final event written during this read.
+          if (rows.length === 0 && !active.has(run._id)) {
             const latest = await repository.find(run._id, access.principal);
-            if (
-              latest?.status !== 'running' &&
-              !(await repository.after(run._id, cursor)).length
-            )
+            // The task might have finished between the first read and the active check.
+            if (!(await repository.after(run._id, cursor)).length) {
+              if (latest?.status === 'running') {
+                const interrupted: AgentEvent = {
+                  type: 'RUN_ERROR',
+                  threadId: run._id,
+                  runId: run._id,
+                  timestamp: Date.now(),
+                  message:
+                    'The task was interrupted. Run it again to continue.',
+                };
+                res.write('data: ' + JSON.stringify(interrupted) + '\n\n');
+              }
               return;
+            }
           }
           if (Date.now() - heartbeat >= 10_000) {
             res.write(': heartbeat\n\n');
