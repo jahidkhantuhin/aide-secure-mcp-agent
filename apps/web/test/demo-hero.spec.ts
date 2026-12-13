@@ -7,7 +7,9 @@ test('runs the release demo, applies the approved fixture, and blocks restricted
 }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo, no signup' }).click();
+  await expect(page).toHaveURL(/\/demo$/);
   const hero = page.getByRole('region', { name: 'Try an approval' });
+  await expect(page.getByText('Mailbox', { exact: true })).toBeVisible();
   await hero.getByRole('button', { name: 'Run demo task' }).click();
   await expect(
     hero.getByRole('heading', { name: 'Calendar preview' }),
@@ -59,6 +61,7 @@ test('runs the release demo, applies the approved fixture, and blocks restricted
 test('undo prevents both sandbox demo effects', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo, no signup' }).click();
+  await expect(page).toHaveURL(/\/demo$/);
   const hero = page.getByRole('region', { name: 'Try an approval' });
   await hero.getByRole('button', { name: 'Run demo task' }).click();
   await hero.getByRole('button', { name: 'Approve both' }).click();

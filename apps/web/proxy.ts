@@ -21,6 +21,10 @@ export function proxy(request: NextRequest) {
   ].join('; ');
   const headers = new Headers(request.headers);
   headers.set('Content-Security-Policy', policy);
+  const sandboxCookie = request.cookies.get('aide_sandbox');
+  if (sandboxCookie) {
+    headers.set('cookie', `aide_sandbox=${sandboxCookie.value}`);
+  }
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', policy);
   response.headers.set('Cache-Control', 'private, no-store');
