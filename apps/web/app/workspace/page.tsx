@@ -16,6 +16,7 @@ export default async function WorkspacePage({
   if (!response.ok) throw new Error('Owner session lookup failed');
   const owner = ownerViewSchema.parse(await response.json());
   const result = await searchParams;
+  const searchProvider = process.env.AIDE_SEARCH_PROVIDER;
   const briefEnabled =
     process.env.AIDE_MORNING_BRIEF_ENABLED === 'true' &&
     process.env.SANDBOX_PUBLIC !== 'true';
@@ -42,7 +43,13 @@ export default async function WorkspacePage({
       {briefEnabled && (
         <BriefCard brief={brief} unavailable={!briefResponse?.ok} />
       )}
-      <ResearchPanel />
+      <ResearchPanel
+        provider={
+          searchProvider === 'brave' || searchProvider === 'tavily'
+            ? searchProvider
+            : 'stub'
+        }
+      />
       <a href="/approvals" className="mt-5 inline-block text-emerald-300">
         Request approval for a mock action
       </a>

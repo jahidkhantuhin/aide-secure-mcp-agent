@@ -46,8 +46,9 @@ export const configSchema = z
     AIDE_MCP_ORIGIN: z.url({ protocol: /^https$/ }).optional(),
     AIDE_MCP_GOOGLE_SUBJECT: z.string().min(1).max(255).optional(),
     AIDE_MCP_APPROVALS_SUBJECT: z.string().min(1).max(255).optional(),
-    AIDE_SEARCH_PROVIDER: z.enum(['stub', 'brave']).default('stub'),
+    AIDE_SEARCH_PROVIDER: z.enum(['stub', 'brave', 'tavily']).default('stub'),
     AIDE_BRAVE_SEARCH_API_KEY: z.string().min(1).optional(),
+    AIDE_TAVILY_SEARCH_API_KEY: z.string().trim().min(1).optional(),
     AIDE_LIVE_WEB_FETCH: z.enum(['true', 'false']).default('false'),
     AIDE_MASTODON_TEST_ENABLED: z.enum(['true', 'false']).default('false'),
     AIDE_MASTODON_TEST_ORIGIN: mastodonOrigin.optional(),
@@ -135,13 +136,15 @@ export const configSchema = z
     (config) =>
       (config.AIDE_SEARCH_PROVIDER !== 'brave' ||
         Boolean(config.AIDE_BRAVE_SEARCH_API_KEY)) &&
+      (config.AIDE_SEARCH_PROVIDER !== 'tavily' ||
+        Boolean(config.AIDE_TAVILY_SEARCH_API_KEY)) &&
       (!config.SANDBOX_PUBLIC ||
         (config.AIDE_SEARCH_PROVIDER === 'stub' &&
           config.AIDE_LIVE_WEB_FETCH === 'false')),
     {
       path: ['AIDE_SEARCH_PROVIDER'],
       message:
-        'Live research requires a private instance and Brave requires an API key.',
+        'Live research requires a private instance and an API key for the selected provider.',
     },
   )
   .refine(

@@ -262,7 +262,7 @@ export function createSessionRoutes(
         return;
       }
       try {
-        res.json(await research.search(query.data));
+        res.json(await research.searchForDisplay(query.data));
       } catch {
         res.status(502).json({ error: 'Research provider unavailable.' });
       }

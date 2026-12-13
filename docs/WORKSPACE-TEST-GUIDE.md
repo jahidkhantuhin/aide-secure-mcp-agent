@@ -26,7 +26,9 @@ Expect an approval-required policy reason and no Calendar tool result. Restore t
 
 ## 3. Search for sources
 
-In **Web research**, enter **design review checklist** and click **Search sources**. With the default stub provider, expect a summary with a citation to `https://example.test/research-checklist`. The example URL is a fixture. With Brave enabled, results depend on the provider. If research is refused, check that `web_search` is set to **Read-only** in Trust settings.
+In **Web research**, enter **design review checklist** and click **Search sources**. In **Demo fixtures** mode, expect a dated highlight with a clickable `[1]` citation and a **Design review checklist** source card. Search **banana bread recipe** to check the empty state.
+
+With **Live · Tavily** or **Live · Brave**, try **Next.js App Router caching official documentation**. Verify that a source card shows a title, domain, excerpt when available, and **Open source**. If research is refused, check that `web_search` is set to **Read-only** in Trust settings. [Search provider setup](./MCP.md#research-utilities-and-social-previews)
 
 ## 4. Check Google connections
 

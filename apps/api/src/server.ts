@@ -7,7 +7,7 @@ import { createSessionRoutes } from './session-routes.js';
 import { createApp } from './app.js';
 import { configSchema } from './config.js';
 import { createMcpRoutes } from './mcp-routes.js';
-import { createBraveSearch } from '@aide/mcp-research';
+import { createBraveSearch, createTavilySearch } from '@aide/mcp-research';
 import { createApprovalHandler } from '@aide/mcp-approvals';
 import { approvalSchema, type Approval } from '@aide/shared/approval';
 import { createGoogleMcpHandlers } from './google-mcp.js';
@@ -19,9 +19,13 @@ const config = configSchema.parse(process.env);
 const telemetry = startTracing('aide-api', config.AIDE_OTLP_TRACES_URL);
 const research = {
   provider:
-    config.AIDE_SEARCH_PROVIDER === 'brave' && config.AIDE_BRAVE_SEARCH_API_KEY
-      ? createBraveSearch(config.AIDE_BRAVE_SEARCH_API_KEY)
-      : undefined,
+    config.AIDE_SEARCH_PROVIDER === 'tavily' &&
+    config.AIDE_TAVILY_SEARCH_API_KEY
+      ? createTavilySearch(config.AIDE_TAVILY_SEARCH_API_KEY)
+      : config.AIDE_SEARCH_PROVIDER === 'brave' &&
+          config.AIDE_BRAVE_SEARCH_API_KEY
+        ? createBraveSearch(config.AIDE_BRAVE_SEARCH_API_KEY)
+        : undefined,
   allowLiveFetch: config.AIDE_LIVE_WEB_FETCH === 'true',
 };
 const mongo = new MongoClient(config.MONGODB_URI, {
