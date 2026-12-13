@@ -17,6 +17,7 @@ test('shared navigation follows the demo session and highlights its current page
     navigation.getByRole('link', { name: 'Security Lab' }),
   ).toHaveAttribute('aria-current', 'page');
   await page.getByRole('button', { name: 'Start Security Lab' }).click();
+  await expect(page).toHaveURL(/\/security-lab$/);
   await expect(
     page.getByRole('button', { name: 'Check restricted sample' }),
   ).toBeVisible();
