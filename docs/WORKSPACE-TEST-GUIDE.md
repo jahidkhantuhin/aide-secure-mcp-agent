@@ -6,8 +6,8 @@ Start Aide with `pnpm dev`, sign in as the owner, and open **Workspace**. Use a 
 
 When both Google connections show **Connected**, select **Connected Google accounts** under **Assistant → Data source** and enter **What’s on my Google Calendar and in my Gmail inbox?** Click **Run task**.
 
-- Expect **Completed** and separate Google Calendar and Gmail results. Calendar lists times in UTC for up to 20 timed events over the next seven days. Gmail checks up to 10 inbox messages.
-- The Assistant uses read-only Google access and a deterministic summary. It withholds high-risk items and omits raw event titles, email subjects, senders, and message bodies from the task timeline.
+- Expect **Completed** and separate Calendar and Gmail cards. Calendar shows titles and local times for up to 20 timed events over the next seven days. Gmail shows subjects from a sample of up to 10 inbox messages.
+- The Assistant uses read-only Google access and withholds high-risk items. Titles and subjects appear in the signed-in live result and are kept briefly in memory for reconnects. The stored timeline retains the counts and event times. Gmail message bodies are never fetched.
 - In **Usage**, the Google read task should show zero model tokens.
 
 ### Compare with the demo

@@ -2,7 +2,12 @@
 
 import { Button } from '@/components/ui/button';
 
-import { agentEventSchema, type AgentEvent } from '@aide/shared/domain';
+import {
+  agentEventSchema,
+  type AgentEvent,
+  type GoogleReadResult,
+} from '@aide/shared/domain';
+import { GoogleResultCards } from './google-result-cards';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 export function Assistant({
@@ -20,6 +25,7 @@ export function Assistant({
   const useGoogle = offersGoogle && source === 'google';
   const [prompt, setPrompt] = useState('');
   const [answer, setAnswer] = useState('');
+  const [googleResults, setGoogleResults] = useState<GoogleReadResult[]>([]);
   const [timeline, setTimeline] = useState<string[]>([]);
   const [status, setStatus] = useState<
     'idle' | 'running' | 'cancelling' | 'completed' | 'cancelled' | 'failed'
@@ -54,6 +60,7 @@ export function Assistant({
     setStatus('running');
     setRunId('');
     setAnswer('');
+    setGoogleResults([]);
     setTimeline([]);
     setGuardMessage('');
     setExplanation([]);
@@ -151,6 +158,14 @@ export function Assistant({
               break;
             case 'TEXT_MESSAGE_CONTENT':
               setAnswer((text) => text + data.delta);
+              break;
+            case 'GOOGLE_READ_RESULT':
+              setGoogleResults((current) => [
+                ...current.filter(
+                  (item) => item.service !== data.result.service,
+                ),
+                data.result,
+              ]);
               break;
             case 'RUN_FINISHED':
             case 'RUN_CANCELLED':
@@ -285,7 +300,10 @@ export function Assistant({
           </ol>
         </>
       )}
-      {answer && (
+      {googleResults.length > 0 && (
+        <GoogleResultCards results={googleResults} />
+      )}
+      {answer && googleResults.length === 0 && (
         <p className="mt-5 whitespace-pre-wrap rounded-md bg-[#171f1c] p-4">
           {answer}
         </p>

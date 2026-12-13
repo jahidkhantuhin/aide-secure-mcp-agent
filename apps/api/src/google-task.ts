@@ -1,10 +1,13 @@
 import { MockLLM, type LLM } from '@aide/agent';
 import { quarantine } from '@aide/guard/quarantine';
 import type { GuardNotice } from '@aide/shared/security';
+import type { GoogleReadResult } from '@aide/shared/domain';
 import { traced } from '@aide/shared/tracing';
 import type { createGoogleActions } from './google-actions.js';
 
 type GoogleActions = ReturnType<typeof createGoogleActions>;
+const displayLabel = (value: string) =>
+  value.replace(/\s+/g, ' ').trim().slice(0, 180);
 const utcTime = (value: string) =>
   new Date(value).toISOString().slice(0, 16).replace('T', ' ');
 export type GoogleTaskReaders = {
@@ -24,6 +27,7 @@ export function googleTask(
   provider: GoogleTaskReaders,
   ownerId: string,
   notify: (notice: GuardNotice) => Promise<void>,
+  report: (result: GoogleReadResult) => Promise<void>,
   now = new Date(),
 ) {
   const planner = new MockLLM();
@@ -52,7 +56,7 @@ export function googleTask(
             });
             return events.slice(0, 20).map(({ title, start, end }) => ({
               fact: quarantine({ source: 'invite', content: title }),
-              times: '• ' + utcTime(start) + ' → ' + utcTime(end) + ' UTC',
+              event: { start, end, title: displayLabel(title) },
             }));
           }
           const client = await provider.readGmail(ownerId);
@@ -62,6 +66,7 @@ export function googleTask(
               signal.throwIfAborted();
               const { from, subject } = await client.metadata(id);
               return {
+                subject: displayLabel(subject),
                 fact: quarantine({
                   source: 'email',
                   sender: from,
@@ -86,8 +91,13 @@ export function googleTask(
             ' high-risk item(s) withheld.',
         });
       if (tool === 'list_events') {
-        const times = safe.flatMap((entry) =>
-          'times' in entry ? [entry.times] : [],
+        const events = safe.flatMap((entry) =>
+          'event' in entry ? [entry.event] : [],
+        );
+        await report({ service: 'calendar', events });
+        const times = events.map(
+          ({ start, end }) =>
+            '• ' + utcTime(start) + ' → ' + utcTime(end) + ' UTC',
         );
         summaries.push(
           'Google Calendar · Next 7 days · ' +
@@ -96,6 +106,14 @@ export function googleTask(
             (times.length ? '\n' + times.join('\n') : '.'),
         );
       } else {
+        await report({
+          service: 'gmail',
+          visible: safe.length,
+          checked: data.length,
+          subjects: safe.flatMap((entry) =>
+            'subject' in entry ? [entry.subject] : [],
+          ),
+        });
         summaries.push(
           'Gmail · ' +
             safe.length +

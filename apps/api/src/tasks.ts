@@ -12,6 +12,7 @@ import {
   type Run,
   type Principal,
   type AgentEvent,
+  type GoogleReadResult,
 } from '@aide/shared/domain';
 import { seedWorld } from '@aide/mock-world';
 import { calendarEventSchema, type MockWorld } from '@aide/shared/mock-world';
@@ -89,6 +90,8 @@ export function createTaskRouter(
         });
   const origin = new URL(config.WEB_ORIGIN).origin;
   const active = new Map<string, AbortController>();
+  // Private labels are replayable briefly for the owner, without storing them in MongoDB.
+  const liveGoogleDetails = new Map<string, GoogleReadResult>();
   let starting = 0;
   const router = Router();
 
@@ -167,7 +170,39 @@ export function createTaskRouter(
       }
       const live =
         source === 'google'
-          ? googleTask(googleReaders(signal), access.principal.id, notify)
+          ? googleTask(
+              googleReaders(signal),
+              access.principal.id,
+              notify,
+              async (result) => {
+                const key = run._id + ':' + result.service;
+                if (liveGoogleDetails.size >= 100) {
+                  const oldest = liveGoogleDetails.keys().next().value;
+                  if (oldest !== undefined) liveGoogleDetails.delete(oldest);
+                }
+                liveGoogleDetails.set(key, result);
+                setTimeout(
+                  () => liveGoogleDetails.delete(key),
+                  5 * 60_000,
+                ).unref();
+                const summary: GoogleReadResult =
+                  result.service === 'calendar'
+                    ? {
+                        service: 'calendar',
+                        events: result.events.map(({ start, end }) => ({
+                          start,
+                          end,
+                        })),
+                      }
+                    : {
+                        service: 'gmail',
+                        visible: result.visible,
+                        checked: result.checked,
+                      };
+                const event = { type: 'GOOGLE_READ_RESULT', result: summary };
+                await append(event);
+              },
+            )
           : undefined;
       if (flagged)
         await notify({
@@ -382,7 +417,15 @@ export function createTaskRouter(
           if (res.destroyed) return;
           for (const row of rows) {
             cursor = row.sequence;
-            res.write(`id: ${cursor}\ndata: ${JSON.stringify(row.event)}\n\n`);
+            const event = row.event;
+            const details =
+              event.type === 'GOOGLE_READ_RESULT' &&
+              access.principal.kind === 'owner'
+                ? liveGoogleDetails.get(run._id + ':' + event.result.service)
+                : undefined;
+            res.write(
+              `id: ${cursor}\ndata: ${JSON.stringify(details ? { ...event, result: details } : event)}\n\n`,
+            );
             if (terminal.has(row.event.type)) return;
           }
           if (rows.length === 0 && !active.has(run._id)) {

@@ -179,9 +179,21 @@ describe.skipIf(!uri)('task API', () => {
     expect(events).toContain('Read connected Google accounts');
     expect(events).toContain('Google Calendar · Next 7 days · 1 timed');
     expect(events).toContain('Gmail · 1 inbox message');
+    expect(events).toContain(
+      '"result":{"service":"calendar","events":[{"start":"2026-12-14T09:00:00Z","end":"2026-12-14T09:30:00Z","title":"Private calendar title"}]}',
+    );
+    expect(events).toContain(
+      '"result":{"service":"gmail","visible":1,"checked":1,"subjects":["Private inbox subject"]}',
+    );
     expect(events).toContain('RUN_FINISHED');
-    expect(events).not.toContain('Private calendar title');
-    expect(events).not.toContain('Private inbox subject');
+    const stored = JSON.stringify(
+      await mongo.db().collection('runEvents').find({ runId: id }).toArray(),
+    );
+    expect(stored).not.toContain('Private calendar title');
+    expect(stored).not.toContain('Private inbox subject');
+    expect(
+      (await req('/tasks/' + id + '/events', {}, 'another-owner')).status,
+    ).toBe(404);
     expect(googleReads).toEqual([
       'calendar:google-owner',
       'gmail:google-owner',

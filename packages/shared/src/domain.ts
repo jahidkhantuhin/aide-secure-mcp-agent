@@ -76,7 +76,33 @@ export const taskInputSchema = z.strictObject({
 });
 
 const eventBase = { threadId: id, runId: id, timestamp: count };
+const googleReadSchema = z.discriminatedUnion('service', [
+  z.strictObject({
+    service: z.literal('calendar'),
+    events: z
+      .array(
+        z.strictObject({
+          start: z.iso.datetime({ offset: true }),
+          end: z.iso.datetime({ offset: true }),
+          title: z.string().max(180).optional(),
+        }),
+      )
+      .max(20),
+  }),
+  z.strictObject({
+    service: z.literal('gmail'),
+    visible: z.int().min(0).max(10),
+    checked: z.int().min(0).max(10),
+    subjects: z.array(z.string().max(180)).max(10).optional(),
+  }),
+]);
+export type GoogleReadResult = z.infer<typeof googleReadSchema>;
 export const agentEventSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...eventBase,
+    type: z.literal('GOOGLE_READ_RESULT'),
+    result: googleReadSchema,
+  }),
   z.strictObject({
     ...eventBase,
     type: z.literal('GUARD_NOTICE'),
