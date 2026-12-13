@@ -4,6 +4,7 @@ node_modules/
 /packages/mcp-*/dist/
 coverage/
 /apps/web/test-results/
+/docs/screenshots/
 *.tsbuildinfo
 next-env.d.ts
 .env

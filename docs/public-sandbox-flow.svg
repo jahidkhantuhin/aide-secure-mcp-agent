@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 410" width="760" height="410">
+  <title>Public sandbox flow</title>
+  <rect x="1" y="1" width="758" height="408" rx="22" fill="#101b19" stroke="#46645b" stroke-width="2"/>
+  <g font-family="system-ui, sans-serif" text-anchor="middle">
+    <text x="380" y="42" fill="#f2faf7" font-size="24" font-weight="700">Public sandbox flow</text>
+    <g fill="#1b302a" stroke="#46645b">
+      <rect x="34" y="65" width="186" height="76" rx="12"/>
+      <rect x="253" y="65" width="220" height="76" rx="12"/>
+      <rect x="506" y="65" width="220" height="76" rx="12"/>
+      <rect x="34" y="205" width="330" height="171" rx="14"/>
+      <rect x="396" y="205" width="330" height="171" rx="14"/>
+    </g>
+    <path d="M220 103h33m220 0h33M616 141v32H199v32m362-32v32" fill="none" stroke="#83d9ba" stroke-width="2"/>
+    <path d="m245 99 8 4-8 4m253-8 8 4-8 4M195 197l4 8 4-8m354 0 4 8 4-8" fill="none" stroke="#83d9ba" stroke-width="2"/>
+    <g fill="#f2faf7" font-size="17" font-weight="700">
+      <text x="127" y="97">Web app</text>
+      <text x="363" y="97">Redis limits</text>
+      <text x="616" y="97">Signed session</text>
+      <text x="199" y="242">Sandbox Assistant</text>
+      <text x="561" y="242">Approval walkthrough</text>
+    </g>
+    <g fill="#b8d3c9" font-size="15">
+      <text x="127" y="121">Anonymous visitor</text>
+      <text x="363" y="121">Requests and task budget</text>
+      <text x="616" y="121">Isolated mock world</text>
+      <text x="199" y="278">Quarantine and policy</text>
+      <text x="561" y="278">Fixed proposal and undo window</text>
+    </g>
+    <path d="M52 299h294m68 0h294" stroke="#46645b"/>
+    <g fill="#a8ebd4" font-size="16" font-weight="600">
+      <text x="199" y="340">Mock model and tools</text>
+      <text x="561" y="330">Session calendar and</text>
+      <text x="561" y="352">mock outbox receipt</text>
+    </g>
+  </g>
+</svg>
