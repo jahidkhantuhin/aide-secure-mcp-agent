@@ -1,4 +1,5 @@
 import { mockWorldSchema, type MockWorld } from '@aide/shared/mock-world';
+import { heroFixture } from '@aide/shared/demo';
 
 export const samRivera = {
   name: 'Sam Rivera',
@@ -10,13 +11,7 @@ export function seedWorld(id: string): MockWorld {
   return mockWorldSchema.parse({
     id,
     calendar: [
-      {
-        id: 'design-review',
-        title: 'Design review',
-        start: '2026-11-24T15:00:00Z',
-        end: '2026-11-24T15:30:00Z',
-        revision: 0,
-      },
+      heroFixture.before,
       {
         id: 'project-sync',
         title: 'Project sync',

@@ -2,7 +2,7 @@ import { Router, type Request, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import type { Db } from 'mongodb';
 import { timeRange } from '@aide/shared/mock-world';
-import { createGoogleGmailClient, gmailScopes } from './google-gmail.js';
+import { gmailScopes } from './google-gmail.js';
 import {
   createGoogleCalendarReader,
   calendarReadScope,
@@ -13,6 +13,7 @@ import {
   createCalendarConsent,
   createGoogleTokenVault,
   requestCalendarToken,
+  GoogleConsentError,
 } from './google-oauth.js';
 
 export function createGoogleOwnerRoutes(
@@ -148,36 +149,55 @@ export function createGoogleOwnerRoutes(
       res.redirect(303, messageUrl + 'not-connected');
     }
   });
-  if (service === 'gmail') {
-    router.get('/status', readLimit, requireOwner, async (_req, res) => {
-      const id: string = res.locals.ownerId;
-      const available = await credentials.findOne({ _id: id });
-      if (!available) {
-        res.json({ state: 'not-connected' });
-        return;
-      }
-      try {
-        const client = createGoogleGmailClient(async () => {
-          const token = await requestCalendarToken(
-            oauth,
-            {
-              refreshToken: vault.open(
-                available.refreshToken,
-                credentialOwner(id),
-              ),
-            },
-            request,
-          );
-          return token.access_token;
-        }, request);
-        await client.profile();
-        res.json({ state: 'connected' });
-      } catch {
-        res.json({ state: 'reconnect' });
-      }
-    });
-    return router;
-  }
+  router.get('/status', readLimit, requireOwner, async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const id: string = res.locals.ownerId;
+    const available = await credentials.findOne({ _id: id });
+    if (!available) {
+      res.json({ state: 'not-connected' });
+      return;
+    }
+    let refreshToken: string;
+    try {
+      refreshToken = vault.open(available.refreshToken, credentialOwner(id));
+    } catch {
+      res.json({ state: 'reconnect' });
+      return;
+    }
+    try {
+      const token = await requestCalendarToken(
+        oauth,
+        { refreshToken },
+        request,
+      );
+      const url =
+        service === 'calendar'
+          ? 'https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1&fields=kind'
+          : 'https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress';
+      const probe = await request(url, {
+        headers: { Authorization: 'Bearer ' + token.access_token },
+        redirect: 'error',
+        signal: AbortSignal.timeout(5000),
+      });
+      const needsConsent =
+        probe.status === 401 ||
+        (probe.status === 403 && !probe.headers.has('Retry-After'));
+      await probe.body?.cancel().catch(() => {});
+      res.json({
+        state: probe.ok
+          ? 'connected'
+          : needsConsent
+            ? 'reconnect'
+            : 'unavailable',
+      });
+    } catch (error) {
+      res.json({
+        state:
+          error instanceof GoogleConsentError ? 'reconnect' : 'unavailable',
+      });
+    }
+  });
+  if (service === 'gmail') return router;
   router.get('/events', readLimit, requireOwner, async (req, res) => {
     const range = timeRange.safeParse(req.query);
     if (!range.success) {

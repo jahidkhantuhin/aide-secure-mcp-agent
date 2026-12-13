@@ -16,10 +16,9 @@ export default async function ActivityPage({
   const entries = activityItemSchema.array().parse(await response.json());
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
-      <a href={sandbox ? '/demo' : '/workspace'} className="text-emerald-300">
-        Workspace
-      </a>
-      <h1 className="mt-6 text-3xl font-semibold">Activity</h1>
+      <h1 className="text-3xl font-semibold">
+        {sandbox ? 'Demo activity' : 'Activity'}
+      </h1>
       {entries.length === 0 && (
         <p className="mt-6 text-neutral-300">No guard activity yet.</p>
       )}

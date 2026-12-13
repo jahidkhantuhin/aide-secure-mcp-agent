@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { seedWorld } from '@aide/mock-world';
 import { sandboxSessionSchema, type SandboxSession } from '@aide/shared/domain';
 import type { Db } from 'mongodb';
+import { heroFixture } from '@aide/shared/demo';
 
 export class SandboxRepository {
   constructor(private readonly db: Db) {}
@@ -65,6 +66,73 @@ export class SandboxRepository {
       ],
       { returnDocument: 'after' },
     );
-    return document ? sandboxSessionSchema.parse(document) : null;
+    if (!document) return null;
+    if (
+      document.hero?.status === 'approved' &&
+      document.hero.undoUntil <= now
+    ) {
+      const completed = await this.collection().findOneAndUpdate(
+        {
+          _id: id,
+          expiresAt: { $gt: now },
+          'hero.status': 'approved',
+          'hero.undoUntil': { $lte: now },
+          'world.calendar': {
+            $elemMatch: {
+              id: heroFixture.before.id,
+              revision: heroFixture.before.revision,
+            },
+          },
+        },
+        {
+          $set: {
+            hero: { status: 'executed' },
+            'world.calendar.$': heroFixture.after,
+          },
+        },
+        { returnDocument: 'after' },
+      );
+      return completed
+        ? sandboxSessionSchema.parse(completed)
+        : this.read(id, now);
+    }
+    return sandboxSessionSchema.parse(document);
+  }
+
+  async transitionHero(
+    id: string,
+    command: 'preview' | 'approve' | 'undo',
+    now: Date,
+    undoMs: number,
+  ) {
+    const match = { _id: id, expiresAt: { $gt: now } };
+    const collection = this.collection();
+    const update =
+      command === 'preview'
+        ? await collection.updateOne(
+            { ...match, hero: { $exists: false } },
+            { $set: { hero: { status: 'pending' } } },
+          )
+        : command === 'approve'
+          ? await collection.updateOne(
+              { ...match, 'hero.status': 'pending' },
+              {
+                $set: {
+                  hero: {
+                    status: 'approved',
+                    undoUntil: new Date(now.getTime() + undoMs),
+                  },
+                },
+              },
+            )
+          : await collection.updateOne(
+              {
+                ...match,
+                'hero.status': 'approved',
+                'hero.undoUntil': { $gt: now },
+              },
+              { $set: { hero: { status: 'undone' } } },
+            );
+    return update.modifiedCount === 1;
   }
 }

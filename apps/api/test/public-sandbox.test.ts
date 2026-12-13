@@ -32,6 +32,19 @@ describe('public sandbox', () => {
     ).toBe(false);
   });
 
+  it('requires a Tavily key and only permits live search in private mode', () => {
+    const config = { AIDE_SEARCH_PROVIDER: 'tavily' };
+    expect(configSchema.safeParse(config).success).toBe(false);
+    const withKey = { ...config, AIDE_TAVILY_SEARCH_API_KEY: 'fixture' };
+    expect(
+      configSchema.safeParse({ ...withKey, SANDBOX_PUBLIC: 'true' }).success,
+    ).toBe(false);
+    expect(
+      configSchema.parse({ ...withKey, SANDBOX_PUBLIC: 'false' })
+        .AIDE_SEARCH_PROVIDER,
+    ).toBe('tavily');
+  });
+
   it('requires rate limiting and rejects excess requests before accessing storage', async () => {
     const config = configSchema.parse({ SANDBOX_PUBLIC: 'true' });
     const mongo = { db: () => ({}) } as unknown as MongoClient;

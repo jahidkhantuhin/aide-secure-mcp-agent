@@ -1,6 +1,10 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import {
+  GoogleCalendarFields,
+  localCalendarTime,
+} from './google-calendar-fields';
 
 import { useEffect, useState, type FormEvent } from 'react';
 import {
@@ -92,10 +96,13 @@ export function ApprovalBoard({
   >('send');
   const [editing, setEditing] = useState<string>();
   const [error, setError] = useState('');
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const signal = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let retryMs = 1000;
     async function load() {
       try {
         const response = await fetch('/api/approvals', {
@@ -107,13 +114,18 @@ export function ApprovalBoard({
         if (!signal.signal.aborted) {
           setRows(result);
           setNow(Date.now());
+          setRefreshFailed(false);
         }
+        retryMs = 1000;
       } catch {
-        if (!signal.signal.aborted) setError('Unable to refresh approvals.');
+        if (!signal.signal.aborted) setRefreshFailed(true);
+        retryMs = Math.min(retryMs * 2, 15000);
+      } finally {
+        if (!signal.signal.aborted)
+          timer = setTimeout(() => void load(), retryMs);
       }
     }
     void load();
-    const timer = setInterval(() => void load(), 1000);
     return () => {
       signal.abort();
       clearInterval(timer);
@@ -180,6 +192,11 @@ export function ApprovalBoard({
 
   return (
     <div className="mt-7 space-y-8">
+      {refreshFailed && (
+        <p role="status" className="text-amber-200">
+          Unable to refresh approvals. Retrying…
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-red-300">
           {error}
@@ -229,23 +246,16 @@ export function ApprovalBoard({
                 required
               />
             </label>
+          ) : kind === 'google-calendar' ? (
+            <GoogleCalendarFields field={field} />
           ) : (
             <>
               <label className="grid gap-1">
                 Event
-                {kind === 'google-calendar' ? (
-                  <input
-                    className={field}
-                    name="eventId"
-                    required
-                    placeholder="Google Calendar event ID"
-                  />
-                ) : (
-                  <select className={field} name="eventId">
-                    <option value="design-review">Design review</option>
-                    <option value="project-sync">Project sync</option>
-                  </select>
-                )}
+                <select className={field} name="eventId">
+                  <option value="design-review">Design review</option>
+                  <option value="project-sync">Project sync</option>
+                </select>
               </label>
               <label className="grid gap-1">
                 New start (local time)
@@ -324,17 +334,27 @@ export function ApprovalBoard({
               {preview.calendar && (
                 <dl className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <dt>Before (UTC)</dt>
+                    <dt>Before (local time)</dt>
                     <dd>
-                      {preview.calendar.before.start} →{' '}
-                      {preview.calendar.before.end}
+                      {localCalendarTime.format(
+                        new Date(preview.calendar.before.start),
+                      )}{' '}
+                      →{' '}
+                      {localCalendarTime.format(
+                        new Date(preview.calendar.before.end),
+                      )}
                     </dd>
                   </div>
                   <div>
-                    <dt>After (UTC)</dt>
+                    <dt>After (local time)</dt>
                     <dd>
-                      {preview.calendar.after.start} →{' '}
-                      {preview.calendar.after.end}
+                      {localCalendarTime.format(
+                        new Date(preview.calendar.after.start),
+                      )}{' '}
+                      →{' '}
+                      {localCalendarTime.format(
+                        new Date(preview.calendar.after.end),
+                      )}
                     </dd>
                   </div>
                 </dl>

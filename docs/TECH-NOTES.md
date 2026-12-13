@@ -1,5 +1,15 @@
 # Technology notes
 
+## Release comparison
+
+| Choice                            | Earlier or common approach                 | Why it fits Aide                                                              | Trade-off                                                                                                                                                            |
+| --------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fixed facts before planning       | Supply raw retrieved prose to the planner  | The planner has a smaller, typed input surface                                | Coarse facts omit useful context. [OWASP prompt injection guidance](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) |
+| Deterministic policy              | Ask a model whether to allow a side effect | Tool limits and reasons are repeatable in tests                               | Rules need maintained inputs and coverage. [Policy design](./DECISIONS.md)                                                                                           |
+| MCP Streamable HTTP 2026-07-28    | 2025-11-25 initialization handshake        | Providers can own state while HTTP starts a fresh protocol server per request | Callers carry workflow IDs and revisions. [MCP release](https://blog.modelcontextprotocol.io/posts/2026-07-28/)                                                      |
+| W3C trace context in MCP metadata | Ad hoc correlation IDs                     | OpenTelemetry can connect tool client and server spans                        | Both ends must propagate the context. [MCP release](https://blog.modelcontextprotocol.io/posts/2026-07-28/)                                                          |
+| Playwright browser walkthrough    | Component checks alone                     | Verifies two isolated sessions and browser-visible approval behavior          | Browser tests need the web/API stack and Docker services. [Playwright test runner](https://playwright.dev/docs/intro)                                                |
+
 For each addition, record its version, earlier approach, benefit in Aide, trade-off, interview one-liner, and official source. Check `pnpm-lock.yaml` for exact dependency resolutions and `compose.yaml` for service image tags.
 
 ## Step 1

@@ -22,6 +22,7 @@ export default defineConfig({
         API_PORT: '4400',
         WEB_ORIGIN: web,
         AIDE_LLM_PROVIDER: 'mock',
+        AIDE_UNDO_SECONDS: '5',
         MONGODB_URI: mongo.href,
         REDIS_URL: redis.href,
       },

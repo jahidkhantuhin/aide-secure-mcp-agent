@@ -7,7 +7,7 @@ Aide uses MCP `2026-07-28` over Streamable HTTP with `@modelcontextprotocol/serv
 | `/mcp/calendar` | `list_events`, `find_free_time` | `propose_change` | `apply_change` |
 | `/mcp/mail`     | `search`, `read`                | `create_draft`   | `send`         |
 
-Calendar moves carry an event ID and expected revision. The mail preview returns a draft ID and its contents, both of which are passed to `send`. The sent item is recorded in the mock outbox. Tool annotations describe behavior for clients. Aide's approval gate is added in a later step.
+Calendar moves carry an event ID and expected revision. The mail preview returns a draft ID and its contents, both of which are passed to `send`. The sent item is recorded in the connector's mock outbox. Tool annotations describe behavior for clients. Use the browser Approvals workflow to demonstrate Aide's owner approval gate.
 
 ## MCP Inspector
 
@@ -68,6 +68,10 @@ Run `pnpm --filter @aide/mcp-calendar pack`, `pnpm --filter @aide/mcp-mail pack`
 ## Research, utilities, and social previews
 
 The private API exposes `/mcp/research`, `/mcp/utils`, and `/mcp/social`. When bearer protection is configured, use the corresponding `mcp:research`, `mcp:utils`, or `mcp:social` scope and resource audience. Research returns source URLs and guarded facts. Set `AIDE_SEARCH_PROVIDER=brave` and `AIDE_BRAVE_SEARCH_API_KEY` to use Brave search. Set `AIDE_LIVE_WEB_FETCH=true` to allow HTTPS page reads with address validation and pinned connections. The default search and page fixture work offline. [Brave Search API](https://api-dashboard.search.brave.com/documentation/services/web-search)
+
+For a Brave key, sign up in the Brave Search API dashboard, verify your email, activate a search plan under **Plans**, and create a key under **API Keys**. Put the key in Aide’s ignored root `.env` and restart `pnpm dev`. **Workspace → Web research** will show **Live · Brave**. Its cards show provider snippets, while the MCP tools return guarded facts and source URLs. [Brave quickstart](https://api-dashboard.search.brave.com/documentation/quickstart)
+
+For Tavily, sign up on the **Researcher** free plan and copy your search API key into the ignored root `.env`. Set `AIDE_SEARCH_PROVIDER=tavily` and `AIDE_TAVILY_SEARCH_API_KEY`, then restart `pnpm dev`. **Workspace → Web research** will show **Live · Tavily**. Aide uses basic search and requests up to five results per query. [Tavily pricing](https://www.tavily.com/pricing) · [Tavily search API](https://docs.tavily.com/documentation/api-reference/endpoint/search)
 
 In the owner workspace, search for **design review** and inspect **Sources**. In **Approvals**, choose **Publish to the mock social account** to preview a draft and request publication. The worker publishes only after approval and the undo window. See [Adding an MCP tool](ADDING-A-TOOL.md).
 

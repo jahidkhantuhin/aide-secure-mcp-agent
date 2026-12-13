@@ -33,6 +33,10 @@ const config: NextConfig = {
       },
       { source: '/api/sandbox', destination: apiOrigin + '/api/sandbox' },
       {
+        source: '/api/sandbox/hero',
+        destination: apiOrigin + '/api/sandbox/hero',
+      },
+      {
         source: '/api/google/calendar/:path*',
         destination: apiOrigin + '/api/google/calendar/:path*',
       },

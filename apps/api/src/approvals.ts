@@ -166,7 +166,10 @@ export function createApprovalsRouter(
               ? 'The recipient could receive incorrect information.'
               : 'Moving the meeting could create a scheduling conflict.',
       ...(google && {
-        google: { connection: google.connection, etag: google.etag },
+        google: {
+          connection: google.connection,
+          ...(google.etag !== undefined && { etag: google.etag }),
+        },
       }),
       ...(social && { social }),
       ...(before && action.tool === 'apply_change'
@@ -386,11 +389,12 @@ export function createApprovalsRouter(
       version: { $eq: version },
       status: 'pending' as const,
     };
-    const saved = await approvals.findOne(filter);
-    if (!saved) {
+    const row = await approvals.findOne(filter);
+    if (!row) {
       res.sendStatus(409);
       return;
     }
+    const saved = approvalSchema.parse(row);
     const now = new Date();
     const action = saved.action;
     const run = await db

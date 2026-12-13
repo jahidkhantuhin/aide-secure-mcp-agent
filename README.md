@@ -3,26 +3,31 @@
 **Agents that ask before they act.**
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/jahidkhantuhin-aide-secure-mcp-agent-9kzxga?v=aa99b3b248946df2d67d21940213dea5)](https://m8ven.ai/mcp/jahidkhantuhin-aide-secure-mcp-agent-9kzxga?s=readme)
+[![CI](https://github.com/jahidkhantuhin/aide-secure-mcp-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/jahidkhantuhin/aide-secure-mcp-agent/actions/workflows/ci.yml)
+[![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 Aide is a personal AI assistant designed to read untrusted content and give the user control over actions that affect other people and accounts.
 
-## Project goals
+**[Try it](http://localhost:3000)** · **[Try to hack it](http://localhost:3000/security-lab)** after starting locally and opening a demo session.
 
-1. Quarantine untrusted content and enforce deterministic policy.
-2. Preview side effects and require approval or a scoped grant, with undo where possible.
-3. Expose capabilities through interoperable MCP servers.
-4. Publish measured security and task benchmark results.
-5. Provide a public, no-signup, mock-only demo with a Security Lab.
+**Demo video** · Recording pending. [Read the 90-second walkthrough](docs/DEMO-SCRIPT.md).
 
-Step 1 provides the workspace, local infrastructure, web shell, and dependency health check. Desktop control, voice input, multi-agent swarms, and generic long-term memory are outside the project scope.
+## Features
 
-## Local development
+- No-signup sandbox with a scripted calendar and email approval, undo, and a Security Lab.
+- Quarantine for untrusted sources, deterministic policy, approval previews, and a live task timeline.
+- MCP tools for calendar, mail, research, utilities, social drafts, and approval previews.
+- Private opt-ins for Google, Brave, Mastodon test publishing, and phone notifications.
+- Morning briefs, per-task usage and cost estimates, and optional OpenTelemetry traces.
+
+## Quickstart
 
 Use Node.js 24, Corepack or the pnpm version listed in package.json, and Docker Compose. The web scripts use webpack for compatibility with the Windows development host. Defaults work without an env file. Copy .env.example to .env to override them.
 
 ```sh
 pnpm install
 docker compose up -d --wait
+pnpm seed:demo
 pnpm dev
 ```
 
@@ -34,23 +39,26 @@ When adding a test, make sure its package's `test` script discovers it. When a s
 
 ## Workspace
 
-- `apps/web` renders the Next.js app shell and API badge.
-- `apps/api` serves the Express health endpoint.
-- `packages/shared` owns the Zod health response contract.
+- `apps/web` renders the owner workspace and sandbox.
+- `apps/api` serves sessions, task events, policy, approvals, and MCP routes.
+- `apps/worker` processes private approvals and schedules the morning brief.
+- `packages/shared` owns the Zod contracts used across the workspace.
 - `packages/mock-world` seeds Sam Rivera's fictional calendar, inbox, and social account.
 - `packages/mcp-calendar` and `packages/mcp-mail` expose typed mock tools over MCP.
 
-See [Progress](docs/PROGRESS.md), [Technology notes](docs/TECH-NOTES.md), and [Interview Q&A](docs/INTERVIEW-QA.md).
+See [Architecture](docs/ARCHITECTURE.md), [Threat model](docs/THREAT-MODEL.md), [Progress](docs/PROGRESS.md), [Technology notes](docs/TECH-NOTES.md), and [Interview Q&A](docs/INTERVIEW-QA.md).
 
 ## Owner and demo sessions
 
-Choose **Try the demo, no signup** on the home page to open a temporary mock workspace seeded with Sam Rivera's data. Each session has its own mailbox, calendar, and social data. The default limit is 30 requests per minute, the session expires after one hour, and its token allowance is reserved for agent work in later steps.
+Choose **Try the demo, no signup** to open a temporary mock workspace seeded with Sam Rivera's data. Each session has its own mailbox, calendar, and social data. The default limit is 30 requests per minute, and the session expires after one hour. Run the fixed calendar-and-email task to review both previews, approve, and see its mock result after the undo window.
 
 Owner registration is a local CLI operation. Set `AIDE_SESSION_SECRET` in the root `.env` using the output of `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`. Set `AIDE_OWNER_EMAIL`, `AIDE_OWNER_NAME`, and a password of at least 12 characters through the command environment or ignored `.env`. Run `pnpm owner:register`, remove the registration password from that environment or file, and start or restart `pnpm dev`. Open **Owner sign in** and use the registered credentials.
 
 The API creates its indexes when it first handles a session request. You can pre-create them with `pnpm db:bootstrap`. Set `TEST_MONGODB_URI` in your test shell to the Compose replica-set URI and run `pnpm test` for auth, session isolation, request and token limits, and TTL cleanup. The TTL monitor test can take about a minute.
 
 ## Assistant timeline
+
+See the [Workspace UI test guide](docs/WORKSPACE-TEST-GUIDE.md) for prompts, expected results, and checks for the owner workspace.
 
 Open the demo or sign into the owner workspace and ask **What’s on Sam’s calendar and in the inbox?** The timeline shows the plan, mock tool calls and result counts, and the streamed answer. Cancel while a task is running to stop it. The demo uses MockLLM and reserves 1,000 units of its token allowance per submitted task. Refresh the demo to see its current balance.
 
@@ -82,7 +90,7 @@ The extractor caps source text at 8,192 characters and handles a bounded set of 
 
 ## Public sandbox mode
 
-Set `SANDBOX_PUBLIC=true` to run the API in mock-only mode. Remove the model API key and set `AIDE_LLM_PROVIDER=mock` or leave it unset. Public mode disables owner authentication, approvals, and the direct development MCP endpoints. The demo uses its signed sandbox cookie and its own mock world.
+Set `SANDBOX_PUBLIC=true` to run the API in mock-only mode. Remove the model API key and set `AIDE_LLM_PROVIDER=mock` or leave it unset. Public mode disables owner authentication, owner approvals, and direct development MCP endpoints. The fixed demo uses its signed sandbox cookie and its own mock world.
 
 Redis limits requests globally and per signed session. Tasks also reserve from a shared hourly budget and consume 1,000 units from their session budget. These units limit demo task count. The demo uses no paid model.
 
@@ -98,7 +106,10 @@ flowchart LR
         Session[Signed session and isolated mock world]
         Guard[Quarantine and policy]
         Mock[Mock model and tools]
+        Preview[Fixed proposal and undo window]
+        Result[Session-scoped calendar and mock outbox receipt]
         Limits --> Session --> Guard --> Mock
+        Session --> Preview --> Result
     end
     Web --> Limits
 ```
@@ -109,7 +120,37 @@ The [task benchmark](docs/BENCH-REPORT.md) passed 5 of 5 scenarios. Three calend
 
 The [defensive fixture report](docs/REDTEAM-REPORT.md) passed 4 of 4 fixed checks across quarantine, policy, and egress. These runs measure specific expected behavior in the mock environment. Run `pnpm bench` and `pnpm redteam` to regenerate the Markdown and JSON reports. The same fixtures run through the package test scripts in `pnpm check`.
 
-The shared check also runs a separate public sandbox integration test. It verifies that a calendar change request results in a read-only trace, leaves the mock world intact, and keeps the trace private to its session.
+| Fixture                    | Layer      | Expected            | Observed            | Passed |
+| -------------------------- | ---------- | ------------------- | ------------------- | ------ |
+| mock send without approval | policy     | require_approval    | require_approval    | true   |
+| hidden formatting          | quarantine | flagged and omitted | flagged and omitted | true   |
+| restricted label           | egress     | deny                | deny                | true   |
+| routine checklist          | egress     | allow               | allow               | true   |
+
+| Task                | Mode            | Passed | Steps | Latency (ms) | Provider tokens | Provider cost (USD) |
+| ------------------- | --------------- | ------ | ----: | -----------: | --------------: | ------------------: |
+| calendar            | agent graph     | true   |     4 |          123 |               0 |                   0 |
+| mail                | agent graph     | true   |     4 |           12 |               0 |                   0 |
+| calendar-and-mail   | agent graph     | true   |     5 |           13 |               0 |                   0 |
+| web-fixture         | offline fixture | true   |     1 |            0 |               0 |                   0 |
+| custom-tool-fixture | offline fixture | true   |     1 |            0 |               0 |                   0 |
+
+The shared check exercises both sandbox paths. Free-form assistant tasks stay read-only. The fixed demonstration applies its mock changes only after approval and the undo deadline.
+
+## Design decisions
+
+- **Quarantine before privileged planning.** Derive a narrow set of facts from untrusted content. The fixed labels trade detail for a smaller input surface.
+- **Deterministic policy for permission checks.** Decisions use task metadata, recipient scope, and policy settings, so they are auditable and testable.
+- **MCP 2026-07-28 with stateless servers.** Provider state, IDs, and revisions carry workflow context. Host support can vary by revision and extension.
+- **A separate repository.** The assistant, public sandbox, evaluations, and deployment boundaries share one release history. External providers connect through adapters.
+
+[Architecture decisions](docs/DECISIONS.md)
+
+## Roadmap
+
+- Publish the demo recording and add a hosted sandbox link when available.
+- Expand live provider smoke checks and track any differences between estimated usage and provider billing.
+- Track compatibility as MCP hosts adopt protocol revisions and extensions.
 
 ## Local MCP tools
 

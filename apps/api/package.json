@@ -15,6 +15,7 @@
     "google:check": "tsx --env-file-if-exists=../../.env src/google-cli.ts check",
     "google:smoke": "tsx --env-file-if-exists=../../.env src/google-cli.ts smoke",
     "db:bootstrap": "tsx --env-file-if-exists=../../.env src/bootstrap.ts",
+    "seed:demo": "tsx --env-file-if-exists=../../.env src/seed-demo.ts",
     "owner:register": "tsx --env-file-if-exists=../../.env src/register-owner.ts"
   },
   "dependencies": {

@@ -262,7 +262,7 @@ export function createSessionRoutes(
         return;
       }
       try {
-        res.json(await research.search(query.data));
+        res.json(await research.searchForDisplay(query.data));
       } catch {
         res.status(502).json({ error: 'Research provider unavailable.' });
       }
@@ -360,6 +360,7 @@ export function createSessionRoutes(
       ttlSeconds: config.SANDBOX_TTL_SECONDS,
       requestLimit: config.SANDBOX_REQUESTS_PER_MINUTE,
       tokenBudget: config.SANDBOX_TOKEN_BUDGET,
+      undoMs: config.AIDE_UNDO_SECONDS * 1000,
     }),
   );
   return router;

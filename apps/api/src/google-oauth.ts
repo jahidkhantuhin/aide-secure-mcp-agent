@@ -20,6 +20,8 @@ const tokenSchema = z.object({
   scope: z.string().optional(),
 });
 
+export class GoogleConsentError extends Error {}
+
 export function createCalendarConsent(settings: OAuthSettings) {
   const state = randomBytes(32).toString('base64url');
   const verifier = randomBytes(32).toString('base64url');
@@ -65,10 +67,10 @@ export async function requestCalendarToken(
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null);
     if (z.object({ error: z.literal('invalid_grant') }).safeParse(body).success)
-      throw new Error(
-        settings.scopes
-          ? 'Google authorization expired or was revoked. Reconnect Gmail.'
-          : 'Google authorization expired or was revoked. Reconnect Google Calendar.',
+      throw new GoogleConsentError(
+        !settings.scopes || settings.scopes.includes(calendarReadScope)
+          ? 'Google authorization expired or was revoked. Reconnect Google Calendar.'
+          : 'Google authorization expired or was revoked. Reconnect Gmail.',
       );
     throw new Error(
       'Google token request failed. Check the OAuth client configuration.',
@@ -82,7 +84,7 @@ export async function requestCalendarToken(
         granted.has(scope),
       )
     )
-      throw new Error(
+      throw new GoogleConsentError(
         settings.scopes
           ? 'Google did not grant all requested scopes.'
           : 'Google did not grant Calendar read access.',

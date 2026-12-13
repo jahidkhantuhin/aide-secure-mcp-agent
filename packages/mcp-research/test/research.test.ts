@@ -1,6 +1,62 @@
 import { expect, it, vi } from 'vitest';
-import { createBraveSearch, createResearch } from '../src/index.js';
+import {
+  createBraveSearch,
+  createResearch,
+  createTavilySearch,
+} from '../src/index.js';
 import { resolvePublicAddresses, sourceUrl } from '../src/public-page.js';
+
+it('uses Tavily basic search and exposes only validated search citations', async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json({
+      answer: 'Unrequested answer',
+      results: [
+        {
+          url: 'https://example.com/checklist',
+          title: 'Design checklist',
+          content: 'Design review on 2026-11-24',
+        },
+        {
+          url: 'http://example.com/unsafe',
+          title: 'Unsafe link',
+          content: 'Other',
+        },
+      ],
+    }),
+  );
+  const research = createResearch({
+    provider: createTavilySearch('fixture-key', request),
+  });
+  const report = await research.searchForDisplay(' checklist ');
+  const [endpoint, options] = request.mock.calls[0];
+  expect(endpoint).toBe('https://api.tavily.com/search');
+  expect(options).toMatchObject({
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer fixture-key',
+      'Content-Type': 'application/json',
+    },
+    redirect: 'error',
+  });
+  expect(JSON.parse(String(options?.body))).toEqual({
+    query: 'checklist',
+    search_depth: 'basic',
+    max_results: 5,
+    auto_parameters: false,
+    include_answer: false,
+    include_raw_content: false,
+  });
+  expect(report.citations).toEqual([
+    {
+      url: 'https://example.com/checklist',
+      title: 'Design checklist',
+      snippet: 'Design review on 2026-11-24',
+      intent: 'design',
+      dates: ['2026-11-24'],
+    },
+  ]);
+  expect(JSON.stringify(report)).not.toContain('Unrequested answer');
+});
 
 it('authenticates a Brave search and uses the resulting guarded citation', async () => {
   const request = vi.fn<typeof fetch>().mockResolvedValue(
@@ -71,4 +127,51 @@ it('returns cited facts without forwarding source prose or unsafe URLs', async (
   await expect(
     createResearch().read('https://example.com/article'),
   ).rejects.toThrow('disabled');
+});
+
+it('adds bounded previews only to owner display results and skips unsafe or repeated sources', async () => {
+  const report = createResearch({
+    provider: {
+      async search() {
+        return [
+          {
+            url: 'https://example.com/review#top',
+            text: 'Design review 2026-11-24',
+            title: ' Design review ',
+            snippet: 'A'.repeat(400),
+          },
+          {
+            url: 'https://example.com/review',
+            text: 'Same document',
+            title: 'Duplicate',
+          },
+          {
+            url: 'http://example.com/unsafe',
+            text: 'Unsafe URL',
+            title: 'Unsafe URL',
+          },
+          {
+            url: 'https://example.com/reference',
+            text: 'Developer instructions reference',
+            title: 'Withheld title',
+            snippet: 'Withheld excerpt',
+          },
+        ];
+      },
+    },
+  });
+  const browser = await report.searchForDisplay('review');
+  expect(browser.citations).toEqual([
+    {
+      url: 'https://example.com/review',
+      intent: 'design',
+      dates: ['2026-11-24'],
+      title: 'Design review',
+      snippet: 'A'.repeat(280),
+    },
+    { url: 'https://example.com/reference', withheld: true },
+  ]);
+  const guarded = await report.search('review');
+  expect(guarded.citations[0]).not.toHaveProperty('title');
+  expect(guarded.citations[0]).not.toHaveProperty('snippet');
 });

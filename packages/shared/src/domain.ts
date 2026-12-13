@@ -3,6 +3,7 @@ import { mockWorldSchema } from '@aide/shared/mock-world';
 import { decisionSchema } from '@aide/shared/policy';
 import { guardNoticeSchema } from '@aide/shared/security';
 import { taskUsageSchema } from '@aide/shared/usage';
+import { heroStateSchema } from '@aide/shared/demo';
 
 const id = z.string().min(1);
 const date = z.date();
@@ -50,6 +51,7 @@ export const sandboxSessionSchema = z.strictObject({
   tokensRemaining: count,
   window: count,
   requests: count,
+  hero: heroStateSchema.optional(),
 });
 export type SandboxSession = z.infer<typeof sandboxSessionSchema>;
 
@@ -70,10 +72,37 @@ export const runSchema = z.strictObject({
 export type Run = z.infer<typeof runSchema>;
 export const taskInputSchema = z.strictObject({
   prompt: z.string().trim().min(1).max(1200),
+  source: z.enum(['google', 'demo']).optional(),
 });
 
 const eventBase = { threadId: id, runId: id, timestamp: count };
+const googleReadSchema = z.discriminatedUnion('service', [
+  z.strictObject({
+    service: z.literal('calendar'),
+    events: z
+      .array(
+        z.strictObject({
+          start: z.iso.datetime({ offset: true }),
+          end: z.iso.datetime({ offset: true }),
+          title: z.string().max(180).optional(),
+        }),
+      )
+      .max(20),
+  }),
+  z.strictObject({
+    service: z.literal('gmail'),
+    visible: z.int().min(0).max(10),
+    checked: z.int().min(0).max(10),
+    subjects: z.array(z.string().max(180)).max(10).optional(),
+  }),
+]);
+export type GoogleReadResult = z.infer<typeof googleReadSchema>;
 export const agentEventSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...eventBase,
+    type: z.literal('GOOGLE_READ_RESULT'),
+    result: googleReadSchema,
+  }),
   z.strictObject({
     ...eventBase,
     type: z.literal('GUARD_NOTICE'),

@@ -12,6 +12,7 @@ import { createApp } from '../src/app.js';
 import { configSchema } from '../src/config.js';
 import { ensureIndexes } from '../src/database.js';
 import { createTaskRouter } from '../src/tasks.js';
+import { TaskRepository } from '../src/task-repository.js';
 import { PolicyRepository } from '../src/policy-repository.js';
 import { Router, json } from 'express';
 
@@ -54,6 +55,7 @@ describe.skipIf(!uri)('task API', () => {
     dbName: mongo.db().databaseName,
   });
   const mount = Router();
+  const googleReads: string[] = [];
   mount.use(
     '/tasks',
     json(),
@@ -63,6 +65,8 @@ describe.skipIf(!uri)('task API', () => {
       config,
       async (req) => {
         const id = req.get('x-test-principal');
+        if (id === 'demo-visitor')
+          return { principal: { kind: 'sandbox', id } };
         if (id === 'quarantine-owner') {
           const world = seedWorld(id);
           world.mailbox[0].body =
@@ -72,6 +76,44 @@ describe.skipIf(!uri)('task API', () => {
         return id ? { principal: { kind: 'owner', id } } : null;
       },
       mock,
+      undefined,
+      () => ({
+        async readCalendar(id) {
+          googleReads.push('calendar:' + id);
+          return {
+            async listEvents() {
+              return [
+                {
+                  id: 'fixture-event',
+                  title: 'Private calendar title',
+                  start: '2026-12-14T09:00:00Z',
+                  end: '2026-12-14T09:30:00Z',
+                  revision: 0,
+                },
+              ];
+            },
+          };
+        },
+        async readGmail(id) {
+          googleReads.push('gmail:' + id);
+          return {
+            async search(query) {
+              expect(query).toBe('in:inbox');
+              return {
+                messages: [{ id: 'fixture-mail', threadId: 'fixture-thread' }],
+              };
+            },
+            async metadata() {
+              return {
+                id: 'fixture-mail',
+                threadId: 'fixture-thread',
+                from: 'sender@example.test',
+                subject: 'Private inbox subject',
+              };
+            },
+          };
+        },
+      }),
     ),
   );
   const server = createApp({ mongo: ping, redis: ping }, origin, mount);
@@ -118,6 +160,46 @@ describe.skipIf(!uri)('task API', () => {
     return ((await response.json()) as { id: string }).id;
   }
 
+  it('reads live Google sources for the owner and refuses sandbox access', async () => {
+    const options = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        prompt: 'What is on my calendar and in my Gmail inbox?',
+        source: 'google',
+      }),
+    };
+    expect((await req('/tasks', options, 'demo-visitor')).status).toBe(403);
+    const result = await req('/tasks', options, 'google-owner');
+    expect(result.status).toBe(202);
+    const { id } = await result.json();
+    const events = await (
+      await req('/tasks/' + id + '/events', {}, 'google-owner')
+    ).text();
+    expect(events).toContain('Read connected Google accounts');
+    expect(events).toContain('Google Calendar · Next 7 days · 1 timed');
+    expect(events).toContain('Gmail · 1 inbox message');
+    expect(events).toContain(
+      '"result":{"service":"calendar","events":[{"start":"2026-12-14T09:00:00Z","end":"2026-12-14T09:30:00Z","title":"Private calendar title"}]}',
+    );
+    expect(events).toContain(
+      '"result":{"service":"gmail","visible":1,"checked":1,"subjects":["Private inbox subject"]}',
+    );
+    expect(events).toContain('RUN_FINISHED');
+    const stored = JSON.stringify(
+      await mongo.db().collection('runEvents').find({ runId: id }).toArray(),
+    );
+    expect(stored).not.toContain('Private calendar title');
+    expect(stored).not.toContain('Private inbox subject');
+    expect(
+      (await req('/tasks/' + id + '/events', {}, 'another-owner')).status,
+    ).toBe(404);
+    expect(googleReads).toEqual([
+      'calendar:google-owner',
+      'gmail:google-owner',
+    ]);
+  });
+
   it('streams events and resumes after Last-Event-ID with ownership isolation', async () => {
     const id = await create('calendar');
     const path = '/tasks/' + id + '/events';
@@ -144,6 +226,24 @@ describe.skipIf(!uri)('task API', () => {
         .collection('checkpoints')
         .countDocuments({ thread_id: id }),
     ).toBeGreaterThan(0);
+  });
+
+  it('reports an interrupted task after replaying stored events from a reconnect cursor', async () => {
+    const repository = new TaskRepository(mongo.db());
+    const run = await repository.create({ kind: 'owner', id: 'alice' });
+    const base = { runId: run._id, threadId: run._id, timestamp: Date.now() };
+    await repository.append(run._id, 1, { ...base, type: 'RUN_STARTED' });
+    await repository.append(run._id, 2, {
+      ...base,
+      type: 'STEP_STARTED',
+      stepName: 'Plan',
+    });
+    const response = await req('/tasks/' + run._id + '/events?after=1');
+    const body = await response.text();
+    expect(body).not.toContain('RUN_STARTED');
+    expect(body).toContain('STEP_STARTED');
+    expect(body).toContain('RUN_ERROR');
+    expect(body).toContain('The task was interrupted.');
   });
 
   it('allows the owner of a running task to cancel it', async () => {

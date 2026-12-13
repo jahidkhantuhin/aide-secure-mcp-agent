@@ -29,6 +29,20 @@ export const factSchema = z.strictObject({
 export type ContentFact = z.infer<typeof factSchema>;
 export type ContentSource = z.infer<typeof sourceSchema>;
 
+export const researchReportSchema = z.object({
+  citations: z.array(
+    z.object({
+      url: z.url({ protocol: /^https$/ }),
+      intent: factSchema.shape.intent.optional(),
+      dates: factSchema.shape.dates.optional(),
+      withheld: z.literal(true).optional(),
+      title: z.string().max(160).optional(),
+      snippet: z.string().max(280).optional(),
+    }),
+  ),
+});
+export type ResearchReport = z.infer<typeof researchReportSchema>;
+
 export const guardNoticeSchema = z.strictObject({
   layer: z.enum(['quarantine', 'policy', 'egress']),
   outcome: z.enum(['flagged', 'blocked', 'approval_required']),

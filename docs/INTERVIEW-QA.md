@@ -97,3 +97,35 @@ The API can explain a block before saving an approval. The worker checks the fin
 **Can the quarantine detect every malicious instruction?**
 
 No. Its signals are heuristic. Fixed-vocabulary facts, authoritative tool permissions, explicit approval, and egress checks provide separate enforcement.
+
+## Evaluation and abuse resistance · Steps 8–9
+
+**What does the red-team report establish?**
+
+It records which expected checks passed on fixed inputs. The benchmark separately checks mock task output and records its local timing. Neither result estimates performance on unseen inputs.
+
+## Providers and interoperability · Steps 10–12
+
+**How are provider access, MCP access, and write permission different?**
+
+The Google connection holds provider consent. An MCP resource checks its own audience and scope. Aide’s private approval flow rechecks the destination and policy before an approved write.
+
+**How does research keep retrieved text separate from the answer?**
+
+It fetches bounded public HTTPS content and derives fixed facts through quarantine. The UI renders the resulting source links as citations.
+
+## Proposals and mobile approval · Steps 13–14
+
+**What prevents a scheduled proposal or a notification link from running an action on its own?**
+
+The scheduler stores suggestions. A signed link opens an owner-only preview. An explicit approval and the undo deadline govern execution.
+
+## Observability and release · Steps 15–16
+
+**How can you show why a task was blocked?**
+
+The explanation shows recorded policy reasons and guard notices. Optional traces connect the task to its MCP calls or connect a private approval to the worker.
+
+**What does the public demo prove?**
+
+The browser tests verify previews, approval, undo, and session isolation for the fixed public fixture. They also check that the restricted sample is refused. Private provider writes have separate coverage.

@@ -72,6 +72,7 @@ export function runGraph(options: {
   emit: (event: GraphEvent) => Promise<void>;
   checkpointer: BaseCheckpointSaver;
   recordUsage?: (report?: ModelTokens) => void;
+  readStepName?: string;
 }) {
   const { id, prompt, signal, llm, tool, authorizeTool, emit, checkpointer } =
     options;
@@ -105,7 +106,7 @@ export function runGraph(options: {
       }),
     )
     .addNode('tool', (state) =>
-      step('Read mock data', async () => {
+      step(options.readStepName ?? 'Read mock data', async () => {
         const index = state.observations.length;
         const name = state.plan.tools[index];
         const toolCallId = `${id}:tool:${index}`;
