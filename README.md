@@ -2,152 +2,124 @@
 
 **Agents that ask before they act.**
 
+Aide is a personal AI assistant that reads untrusted inbox and calendar content, explains its decisions, and asks for human approval before owner actions. Its public demo uses fictional data and mock-only actions.
+
 [![M8ven Score](https://m8ven.ai/badge/mcp/jahidkhantuhin-aide-secure-mcp-agent-9kzxga?v=aa99b3b248946df2d67d21940213dea5)](https://m8ven.ai/mcp/jahidkhantuhin-aide-secure-mcp-agent-9kzxga?s=readme)
 [![CI](https://github.com/jahidkhantuhin/aide-secure-mcp-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/jahidkhantuhin/aide-secure-mcp-agent/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Aide is a personal AI assistant designed to read untrusted content and give the user control over actions that affect other people and accounts.
-
-**[Try it](http://localhost:3000)** · **[Try to hack it](http://localhost:3000/security-lab)** after starting locally and opening a demo session.
-
-## App overview
-
 ![Animated walkthrough of Aide's owner workspace, approvals, trust settings, and public sandbox, using sample data.](docs/aide-overview.gif)
 
-[Read the 90-second walkthrough](docs/DEMO-SCRIPT.md).
+**Run locally:** `pnpm install` → `docker compose up -d --wait` → `pnpm seed:demo` → `pnpm dev` → open [http://localhost:3000](http://localhost:3000). The links below are local routes that require the app to be running.
 
-## Features
+[Open the demo](http://localhost:3000) · [Open Security Lab](http://localhost:3000/security-lab) · [90-second walkthrough](docs/DEMO-SCRIPT.md)
 
-- No-signup sandbox with a scripted calendar and email approval, undo, and a Security Lab.
-- Quarantine for untrusted sources, deterministic policy, approval previews, and a live task timeline.
-- MCP tools for calendar, mail, research, utilities, social drafts, and approval previews.
-- Private opt-ins for Google, Brave, Mastodon test publishing, and phone notifications.
-- Morning briefs, per-task usage and cost estimates, and optional OpenTelemetry traces.
+## What it does
 
-## Quickstart
+- Explore a no-signup sandbox with isolated fictional calendar, inbox, and social data.
+- Review a fixed calendar move and mock email proposal, approve or undo, and inspect the resulting mock state.
+- Inspect quarantine notices, deterministic policy decisions, and streamed task timelines.
+- Connect Google Calendar and Gmail on a private owner instance for account reads and approval-gated actions.
+- Search with offline fixtures by default, or configure Brave or Tavily for owner-only live research. Optional integrations include test-account Mastodon publishing and Telegram or WhatsApp approval notifications.
 
-Use Node.js 24, Corepack or the pnpm version listed in package.json, and Docker Compose. The web scripts use webpack for compatibility with the Windows development host. Defaults work without an env file. Copy .env.example to .env to override them.
+## Tech stack
+
+- **Frontend:** Next.js 16, React 19, Tailwind CSS 4, TypeScript.
+- **Backend:** Express 5, Node.js, Zod 4, LangGraph, AI SDK, Model Context Protocol SDK.
+- **Data and jobs:** MongoDB 8, Redis 8, BullMQ.
+- **Models and observability:** MockLLM by default; optional Gemini or Ollama for the owner assistant; OpenTelemetry tracing.
+- **Verification:** Vitest, Playwright, ESLint, TypeScript, pnpm workspaces.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Next.js browser app] --> API[Express API]
+    API --> Auth[Owner or signed sandbox session]
+    Auth --> Guard[Quarantine and deterministic policy]
+    Guard --> Agent[Read-only assistant tools]
+    Agent --> Mongo[(MongoDB)]
+    API --> Queue[Redis and BullMQ]
+    Queue --> Worker[Approval worker]
+    Worker --> Effects[Mock effects or opted-in Google actions]
+    API --> MCP[Stateless MCP endpoints]
+```
+
+The public sandbox uses a signed session and isolated mock world. Owner tasks resolve the authenticated principal before accessing account data. Untrusted sources are reduced to validated facts before planning. Policy checks precede tool dispatch. Owner writes go through the approval queue and undo window. See [Architecture](docs/ARCHITECTURE.md) and the [threat model](docs/THREAT-MODEL.md).
+
+## Engineering decisions
+
+- **Quarantine before planning:** pass bounded, typed facts to the assistant instead of raw retrieved prose. This limits context but can discard useful detail.
+- **Deterministic policy:** evaluate tool, recipient, sensitivity, grant, and risk rules in code so decisions have inspectable reasons and repeatable tests. Rules require maintained coverage.
+- **Stateless MCP transport:** carry provider state and workflow identifiers explicitly across requests. This simplifies server lifecycle but makes callers responsible for carrying context.
+- **Fixed public walkthrough:** use session-scoped fixture data and conditional updates to demonstrate preview, approval, and undo without live provider credentials.
+
+See [architecture decisions](docs/DECISIONS.md) and [technology comparisons](docs/TECH-NOTES.md).
+
+## Getting started
+
+**Prerequisites:** Node.js 24 (or the repository's declared minimum, Node.js 22.12), Corepack with pnpm 10.32.1, and Docker Compose. The sample `.env.example` defaults support the local mock demo. Copy it to `.env` to customize configuration.
 
 ```sh
 pnpm install
+
 docker compose up -d --wait
 pnpm seed:demo
 pnpm dev
 ```
 
-Open http://localhost:3000 and look for the green **API online** badge. The API health endpoint is http://127.0.0.1:4000/health. Mailpit's inbox is at http://127.0.0.1:8125. The Compose stack publishes MongoDB on 27027, Redis on 6389, and Mailpit SMTP on 1125. All four ports bind to loopback.
+Open [http://localhost:3000](http://localhost:3000). The API health endpoint is [http://127.0.0.1:4000/health](http://127.0.0.1:4000/health). Mailpit is available at [http://127.0.0.1:8125](http://127.0.0.1:8125). Compose services bind to loopback. MongoDB uses port 27027, Redis 6389, Mailpit SMTP 1125, and Mailpit UI 8125.
 
-Run `pnpm check` from the root to reproduce the Husky pre-push and GitHub Actions checks. It starts the local MongoDB replica set, runs lint and type checking, runs every workspace package's test script with MongoDB integration enabled, and runs workspace build scripts. Keep Docker running for pushes. Run `pnpm prepare` if you installed dependencies with hooks disabled.
+To sign into the private owner workspace, set `AIDE_SESSION_SECRET` to a persistent random secret of at least 32 characters and set `AIDE_OWNER_EMAIL`, `AIDE_OWNER_NAME`, and `AIDE_OWNER_PASSWORD` in the root `.env`. Register the owner with:
 
-When adding a test, make sure its package's `test` script discovers it. When a suite needs another runner or service, wire it into the shared check so both gates run it. For GitHub-side enforcement, configure the CI `checks` job as a required status check on the default branch and require pull requests.
+```sh
+pnpm owner:register
+```
 
-## Workspace
+Remove the registration password from the environment after use, then restart `pnpm dev` and sign in. Optional providers and credentials are documented in [.env.example](.env.example), [Google setup](docs/GOOGLE-SETUP.md), and [MCP setup](docs/MCP.md).
 
-- `apps/web` renders the owner workspace and sandbox.
-- `apps/api` serves sessions, task events, policy, approvals, and MCP routes.
-- `apps/worker` processes private approvals and schedules the morning brief.
-- `packages/shared` owns the Zod contracts used across the workspace.
-- `packages/mock-world` seeds Sam Rivera's fictional calendar, inbox, and social account.
-- `packages/mcp-calendar` and `packages/mcp-mail` expose typed mock tools over MCP.
+## Usage
 
-See [Architecture](docs/ARCHITECTURE.md), [Threat model](docs/THREAT-MODEL.md), [Progress](docs/PROGRESS.md), [Technology notes](docs/TECH-NOTES.md), and [Interview Q&A](docs/INTERVIEW-QA.md).
+### Public demo
 
-## Owner and demo sessions
+Choose **Try the demo, no signup**. Each session gets its own fictional mailbox, calendar, and social data. The default session lifetime is one hour and the default per-session rate limit is 30 requests per minute. Run **Move my 3pm and email the team** to inspect both previews, approve them, and see the fixture result after the undo window. The public sandbox uses MockLLM and does not perform live provider writes.
 
-Choose **Try the demo, no signup** to open a temporary mock workspace seeded with Sam Rivera's data. Each session has its own mailbox, calendar, and social data. The default limit is 30 requests per minute, and the session expires after one hour. Run the fixed calendar-and-email task to review both previews, approve, and see its mock result after the undo window.
+### Owner workspace and approvals
 
-Owner registration is a local CLI operation. Set `AIDE_SESSION_SECRET` in the root `.env` using the output of `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`. Set `AIDE_OWNER_EMAIL`, `AIDE_OWNER_NAME`, and a password of at least 12 characters through the command environment or ignored `.env`. Run `pnpm owner:register`, remove the registration password from that environment or file, and start or restart `pnpm dev`. Open **Owner sign in** and use the registered credentials.
+Register and sign in as an owner to connect Google accounts or configure optional services. The Workspace Assistant can read connected Calendar and Gmail data. Calendar changes and Gmail sends use the Approvals page and undo window when enabled. Free-form assistant tasks remain read-only. See the [workspace testing guide](docs/WORKSPACE-TEST-GUIDE.md) and [Google setup guide](docs/GOOGLE-SETUP.md).
 
-The API creates its indexes when it first handles a session request. You can pre-create them with `pnpm db:bootstrap`. Set `TEST_MONGODB_URI` in your test shell to the Compose replica-set URI and run `pnpm test` for auth, session isolation, request and token limits, and TTL cleanup. The TTL monitor test can take about a minute.
+### Trust settings and security checks
 
-## Assistant timeline
+In **Trust settings**, set `list_events` to **Ask first**, then request a Calendar read in Workspace. The decision trace should record the approval requirement and the read should stop. Restore **Read-only** to permit the read. The [Security Lab](http://localhost:3000/security-lab) runs fixed restricted and routine mail fixtures without sending mail. Review [the threat model](docs/THREAT-MODEL.md) and [defensive fixture report](docs/REDTEAM-REPORT.md).
 
-See the [Workspace UI test guide](docs/WORKSPACE-TEST-GUIDE.md) for prompts, expected results, and checks for the owner workspace.
+### MCP and web research
 
-Open the demo or sign into the owner workspace and ask **What’s on Sam’s calendar and in the inbox?** The timeline shows the plan, mock tool calls and result counts, and the streamed answer. Cancel while a task is running to stop it. The demo uses MockLLM and reserves 1,000 units of its token allowance per submitted task. Refresh the demo to see its current balance.
+The local API exposes Streamable HTTP MCP endpoints for calendar, mail, research, utilities, social, and approval previews. Local calendar and mail servers also have stdio builds. The mock research provider works offline. Brave and Tavily search, public HTTPS page fetches, Google account access, Mastodon test posting, and Telegram or WhatsApp notifications require separate private-instance configuration. See [MCP setup and examples](docs/MCP.md).
 
-The owner also uses MockLLM unless a provider is configured. Set `AIDE_LLM_PROVIDER=gemini`, `AIDE_MODEL`, and `GOOGLE_GENERATIVE_AI_API_KEY` for Gemini. Alternatively set `AIDE_LLM_PROVIDER=ollama` and `AIDE_MODEL` to a local model that supports structured output. The default Ollama base URL is `http://127.0.0.1:11434/v1`. Gemini is selected automatically when its key is supplied and no provider is specified. The sandbox always uses MockLLM.
+## Testing and quality
 
-The API persists run events for SSE replay and saves checkpoints to MongoDB. Cancellation and execution are local to the running API process. A restart does not automatically resume an interrupted task.
+```sh
+pnpm check
+```
 
-## Trust settings
+The shared check runs ESLint, workspace TypeScript checks, MongoDB/Redis-backed package test scripts, and workspace builds. The web test script installs Chromium and runs Playwright. GitHub Actions and the Husky pre-push hook use the shared check. Docker Compose must be available. To run package tests directly with the Compose test services configured, use `pnpm test` after setting `TEST_MONGODB_URI` as shown in `.env.example`.
 
-Sign in as the owner and choose **Trust settings**. Change a tool's trust mode and inspect the policy version. To see that decision on a real run, set `list_events` to **Ask first**, then ask the Assistant about Sam's calendar. The timeline records the approval requirement and stops before reading the calendar. Set it back to **Read-only** to allow the read.
+The repository also includes reproducible fixed reports: [agent evaluation](docs/BENCH-REPORT.md) and [defensive fixtures](docs/REDTEAM-REPORT.md). Run `pnpm bench` and `pnpm redteam` to regenerate them. The published counts describe these fixtures, not a broad security certification or production benchmark.
 
-Use **Preview a decision** to check mock write rules without running a tool. For example, preview `send` to `external@partner.test` to see why it needs approval. **Narrow auto** can match an active one-hour grant for the listed team addresses during 09:00–17:00 UTC. The Assistant still only calls read tools. The localhost Inspector endpoints remain mock development fixtures.
+## Limitations and roadmap
 
-## Approvals and Undo
+- The public sandbox uses fictional data, mock tools, and bounded request and task budgets. It does not connect to Google accounts.
+- Quarantine uses deterministic signals and bounded extraction. It can miss novel attacks, misclassify benign content, and does not render pages in a browser to determine visual visibility.
+- Cancellation and task execution are local to the running API process. A restart does not automatically resume an interrupted task.
+- Optional integrations require provider credentials and have not all been exercised as live smoke tests. Manual Claude Desktop connector verification remains outstanding.
+- The hosted sandbox and demo recording are not published. The demo links above are local URLs.
 
-Sign in as the owner and open **Approvals** to request a mock email or calendar move. Review the action and its risk, edit mail if needed, then approve or reject. Approval starts the undo window, which defaults to ten seconds. The worker applies changes to the MongoDB mock calendar or outbox after the window. The page refreshes approval status every second. A calendar move stores an inverse operation for future rollback.
+Planned work includes publishing a hosted demo and recording, expanding live-provider smoke checks, and tracking MCP host compatibility.
 
-`pnpm dev` starts the worker alongside the API and web app. The approval worker uses the existing MongoDB replica set and Redis. Set `AIDE_UNDO_SECONDS` to change the window. The Assistant continues to offer read tools, and the Approvals page is the entry point for mock writes.
+## License
 
-## Quarantine and egress
-
-Ask about Sam's inbox in a fresh demo and look for the **Flagged content** banner. A harmless hidden-formatting sample in the seeded mailbox exercises the notice. Open **Activity** to see the source layer and outcome. Activity is scoped to the current owner or sandbox session.
-
-A tool-free extractor reduces inbox messages, calendar titles, and social posts to fixed sender and intent categories, dates, and action categories marked as data. The planner and its MCP read tools get the guarded view. Source risk influences policy, and high-risk reads stop before MCP invocation. The same extractor can handle web fragments when that source is connected.
-
-The owner can verify egress without sending mail by requesting a mock email with the body `[restricted] QA sample`. The request should be denied and **Activity** should show an egress block. The worker rechecks before writing to the mock outbox. New recipients require approval, and the link allowlist currently accepts only the fixture origin `https://example.test`.
-
-The extractor caps source text at 8,192 characters and handles a bounded set of encodings and formatting. It does not evaluate browser layout, identify arbitrary secrets, or detect every malicious instruction. Screening uses deterministic signals. The direct localhost MCP endpoints serve development fixtures.
-
-## Public sandbox mode
-
-Set `SANDBOX_PUBLIC=true` to run the API in mock-only mode. Remove the model API key and set `AIDE_LLM_PROVIDER=mock` or leave it unset. Public mode disables owner authentication, owner approvals, and direct development MCP endpoints. The fixed demo uses its signed sandbox cookie and its own mock world.
-
-Redis limits requests globally and per signed session. Tasks also reserve from a shared hourly budget and consume 1,000 units from their session budget. These units limit demo task count. The demo uses no paid model.
-
-From the demo workspace, open **Security Lab** and check the restricted and routine samples. The egress guard blocks the restricted fixture and allows the routine fixture. Each result includes a decision trace and session totals. The exercise sends no mail. It records fixture IDs and decisions through the session expiry, with no user-submitted message content.
-
-Public production pages use a per-request nonce to enforce browser CSP. The Playwright smoke test runs through `pnpm check` using Chromium and separate loopback ports 4300 and 4400 for the web app and API.
-
-![Public sandbox flow. The web app goes through Redis limits to a signed, isolated session. From there, Assistant requests pass through quarantine and policy to mock tools, while the approval demo updates the session's mock calendar or outbox after its undo window.](docs/public-sandbox-flow.svg)
-
-## Mock evaluation
-
-The [task benchmark](docs/BENCH-REPORT.md) passed 5 of 5 scenarios. Three calendar and inbox scenarios run through the agent graph and in-process MCP tools. Two offline fixtures check web lookup and custom-tool results. The report records completed steps, local latency, and provider usage. MockLLM uses zero provider tokens and incurs no provider charges.
-
-The [defensive fixture report](docs/REDTEAM-REPORT.md) passed 4 of 4 fixed checks across quarantine, policy, and egress. These runs measure specific expected behavior in the mock environment. Run `pnpm bench` and `pnpm redteam` to regenerate the Markdown and JSON reports. The same fixtures run through the package test scripts in `pnpm check`.
-
-| Fixture                    | Layer      | Expected            | Observed            | Passed |
-| -------------------------- | ---------- | ------------------- | ------------------- | ------ |
-| mock send without approval | policy     | require_approval    | require_approval    | true   |
-| hidden formatting          | quarantine | flagged and omitted | flagged and omitted | true   |
-| restricted label           | egress     | deny                | deny                | true   |
-| routine checklist          | egress     | allow               | allow               | true   |
-
-| Task                | Mode            | Passed | Steps | Latency (ms) | Provider tokens | Provider cost (USD) |
-| ------------------- | --------------- | ------ | ----: | -----------: | --------------: | ------------------: |
-| calendar            | agent graph     | true   |     4 |          123 |               0 |                   0 |
-| mail                | agent graph     | true   |     4 |           12 |               0 |                   0 |
-| calendar-and-mail   | agent graph     | true   |     5 |           13 |               0 |                   0 |
-| web-fixture         | offline fixture | true   |     1 |            0 |               0 |                   0 |
-| custom-tool-fixture | offline fixture | true   |     1 |            0 |               0 |                   0 |
-
-The shared check exercises both sandbox paths. Free-form assistant tasks stay read-only. The fixed demonstration applies its mock changes only after approval and the undo deadline.
-
-## Design decisions
-
-- **Quarantine before privileged planning.** Derive a narrow set of facts from untrusted content. The fixed labels trade detail for a smaller input surface.
-- **Deterministic policy for permission checks.** Decisions use task metadata, recipient scope, and policy settings, so they are auditable and testable.
-- **MCP 2026-07-28 with stateless servers.** Provider state, IDs, and revisions carry workflow context. Host support can vary by revision and extension.
-- **A separate repository.** The assistant, public sandbox, evaluations, and deployment boundaries share one release history. External providers connect through adapters.
-
-[Architecture decisions](docs/DECISIONS.md)
-
-## Roadmap
-
-- Publish the demo recording and add a hosted sandbox link when available.
-- Expand live provider smoke checks and track any differences between estimated usage and provider billing.
-- Track compatibility as MCP hosts adopt protocol revisions and extensions.
-
-## Local MCP tools
-
-With `pnpm dev` running, the local API serves Streamable HTTP at `/mcp/calendar` and `/mcp/mail`. See [MCP setup](docs/MCP.md) for tool examples, Inspector, and Claude Desktop configuration.
+MIT. See [LICENSE](LICENSE).
 
 ## Author
 
-Jahid Khan Tuhin, Full Stack JavaScript Engineer.
-
-Portfolio and contact links: to be added by the author.
+Jahid Khan Tuhin · Full Stack JavaScript Engineer · [LinkedIn](https://www.linkedin.com/in/jahidkhantuhin/).
