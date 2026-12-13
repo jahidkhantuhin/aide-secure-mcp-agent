@@ -10,7 +10,11 @@ Aide is a personal AI assistant designed to read untrusted content and give the 
 
 **[Try it](http://localhost:3000)** · **[Try to hack it](http://localhost:3000/security-lab)** after starting locally and opening a demo session.
 
-**Demo video** · Recording pending. [Read the 90-second walkthrough](docs/DEMO-SCRIPT.md).
+## App overview
+
+![Animated walkthrough of Aide's owner workspace, approvals, trust settings, and public sandbox, using sample data.](docs/aide-overview.gif)
+
+[Read the 90-second walkthrough](docs/DEMO-SCRIPT.md).
 
 ## Features
 
@@ -98,21 +102,7 @@ From the demo workspace, open **Security Lab** and check the restricted and rout
 
 Public production pages use a per-request nonce to enforce browser CSP. The Playwright smoke test runs through `pnpm check` using Chromium and separate loopback ports 4300 and 4400 for the web app and API.
 
-```mermaid
-flowchart LR
-    Browser[Anonymous browser] --> Web[Web app]
-    subgraph API[Public API]
-        Limits[Redis request and task limits]
-        Session[Signed session and isolated mock world]
-        Guard[Quarantine and policy]
-        Mock[Mock model and tools]
-        Preview[Fixed proposal and undo window]
-        Result[Session-scoped calendar and mock outbox receipt]
-        Limits --> Session --> Guard --> Mock
-        Session --> Preview --> Result
-    end
-    Web --> Limits
-```
+![Public sandbox flow. The web app goes through Redis limits to a signed, isolated session. From there, Assistant requests pass through quarantine and policy to mock tools, while the approval demo updates the session's mock calendar or outbox after its undo window.](docs/public-sandbox-flow.svg)
 
 ## Mock evaluation
 
